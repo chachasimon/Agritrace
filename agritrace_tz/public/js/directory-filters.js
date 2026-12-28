@@ -5,6 +5,7 @@ frappe.ready(() => {
     const filters = Array.from(directory.querySelectorAll('[data-directory-filter]'));
     const count = directory.querySelector('[data-directory-count]');
     const noResults = directory.querySelector('[data-directory-no-results]');
+    const clear = directory.querySelector('[data-directory-clear]');
     const cards = Array.from(directory.querySelectorAll('[data-directory-card]'));
 
     const updateDirectory = () => {
@@ -25,6 +26,12 @@ frappe.ready(() => {
 
     search.addEventListener('input', updateDirectory);
     filters.forEach((filter) => filter.addEventListener('change', updateDirectory));
+    clear.addEventListener('click', () => {
+      search.value = '';
+      filters.forEach((filter) => { filter.value = ''; });
+      updateDirectory();
+      search.focus();
+    });
     controls.hidden = false;
   });
 });

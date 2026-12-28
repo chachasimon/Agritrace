@@ -42,6 +42,8 @@ def get_farmer_dashboard_summary():
 
     can_read_farms = frappe.has_permission("Farm", "read")
     can_read_harvests = frappe.has_permission("Harvest Record", "read")
+    can_read_activities = frappe.has_permission("Agricultural Activity", "read")
+    can_read_cycles = frappe.has_permission("Crop Cycle", "read")
     farms = frappe.get_list(
         "Farm", filters={"farmer": farmer}, fields=["name", "farm_name", "status"],
         order_by="creation desc", limit_page_length=5,
@@ -51,6 +53,24 @@ def get_farmer_dashboard_summary():
         fields=["name", "farm", "harvest_date", "total_quantity", "uom"],
         order_by="creation desc", limit_page_length=5,
     ) if can_read_harvests else None
+    upcoming_activities = frappe.get_list(
+        "Agricultural Activity",
+        filters={
+            "farmer": farmer, "activity_date": [">=", today],
+            "select_lplq": ["in", ["Planned", "In Progress"]], "docstatus": ["<", 2],
+        },
+        fields=["name", "activity_title", "activity_type", "activity_date", "farm", "select_lplq"],
+        order_by="activity_date asc, name asc", limit_page_length=5,
+    ) if can_read_activities else None
+    upcoming_harvests = frappe.get_list(
+        "Crop Cycle",
+        filters={
+            "farmer": farmer, "expected_harvest_date": [">=", today],
+            "status": ["in", ["Planned", "Planted", "Growing", "Harvesting"]],
+        },
+        fields=["name", "crop_cycle_name", "crop", "farm", "expected_harvest_date", "status"],
+        order_by="expected_harvest_date asc, name asc", limit_page_length=5,
+    ) if can_read_cycles else None
 
     return {
         "farmer": farmer,
@@ -65,6 +85,8 @@ def get_farmer_dashboard_summary():
             "income_count": count_records("Farm Income", {"income_date": ["between", [year_start, today]]}),
         },
         "recent_activity": recent_harvests,
+        "upcoming_activities": upcoming_activities,
+        "upcoming_harvests": upcoming_harvests,
     }
 
 

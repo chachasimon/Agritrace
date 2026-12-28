@@ -2,12 +2,12 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261228-dashboard">
+    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261228-portal">
 {% endblock %}
 
 {% block body_include %}
     {{ super() }}
-    <script src="/assets/agritrace_tz/js/agritrace.js?v=20261228-dashboard"></script>
+    <script src="/assets/agritrace_tz/js/agritrace.js?v=20261228-upcoming"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -23,11 +23,12 @@
                 </div>
             </div>
 
-            <nav class="sidebar-nav">
-                <a class="nav-item active" href="/farmer-dashboard"><span>🏠</span> Overview</a>
+            <nav class="sidebar-nav" aria-label="Farmer portal">
+                <a class="nav-item active" aria-current="page" href="/farmer-dashboard"><span>🏠</span> Overview</a>
                 <a class="nav-item" href="/my-farms"><span>🌾</span> My farms</a>
                 <a class="nav-item" href="/crop-planning"><span>🧾</span> Crop planning</a>
                 <a class="nav-item" href="/operations"><span>🚜</span> Operations</a>
+                <a class="nav-item" href="/workers"><span>🧑‍🌾</span> Workers</a>
                 <a class="nav-item" href="/financials"><span>💰</span> Financials</a>
                 <a class="nav-item" href="/inventory"><span>📦</span> Inventory</a>
                 <a class="nav-item" href="/reports"><span>📊</span> Reports</a>
@@ -51,7 +52,9 @@
 
             <div class="alert alert-loading" data-dashboard-loading>Loading your farm summary...</div>
             <div class="alert alert-error hidden" data-dashboard-error></div>
-            <div class="alert alert-empty hidden" data-dashboard-empty>No farm records are available for this user yet.</div>
+            <div class="alert alert-empty hidden" data-dashboard-empty>
+                No farms, harvest records or upcoming dates are available for this account. Check <a href="/my-farms">My farms</a> or contact your administrator if you expect records here.
+            </div>
 
             <section class="kpi-grid" data-dashboard-summary>
                 <article class="kpi-card">
@@ -84,10 +87,33 @@
                 <div class="panel">
                     <h3>Quick actions</h3>
                     <ul class="list">
+                        <li><a href="/my-farms">View my farms</a><span class="meta-badge">Open</span></li>
                         <li><a href="/crop-planning">Plan a crop cycle</a><span class="meta-badge">Open</span></li>
                         <li><a href="/operations">Review field operations</a><span class="meta-badge">Open</span></li>
+                        <li><a href="/workers">View workers</a><span class="meta-badge">Open</span></li>
+                        <li><a href="/financials">Review financial records</a><span class="meta-badge">Open</span></li>
                         <li><a href="/inventory">Check inventory</a><span class="meta-badge">Open</span></li>
+                        <li><a href="/reports">View reports</a><span class="meta-badge">Open</span></li>
                     </ul>
+                </div>
+            </section>
+
+            <section class="dashboard-layout" aria-label="Upcoming farm dates">
+                <div class="panel">
+                    <h3>Upcoming activities</h3>
+                    <p>Next five planned or in-progress activities from today.</p>
+                    <ul class="list upcoming-list" data-upcoming-activities aria-live="polite">
+                        <li>Loading activities...</li>
+                    </ul>
+                    <a class="upcoming-link" href="/operations">View field operations</a>
+                </div>
+                <div class="panel">
+                    <h3>Expected harvests</h3>
+                    <p>Next five expected dates from today; dates may change.</p>
+                    <ul class="list upcoming-list" data-upcoming-harvests aria-live="polite">
+                        <li>Loading harvest dates...</li>
+                    </ul>
+                    <a class="upcoming-link" href="/crop-planning">View crop planning</a>
                 </div>
             </section>
 

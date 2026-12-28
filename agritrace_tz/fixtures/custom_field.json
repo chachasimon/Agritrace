@@ -179,5 +179,36 @@
   "options": "Farmer",
   "read_only": 1,
   "reqd": 1
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Warehouse",
+  "fieldname": "custom_is_agritrace_warehouse",
+  "fieldtype": "Check",
+  "insert_after": "warehouse_name",
+  "label": "Is Agritrace Warehouse",
+  "name": "Warehouse-custom_is_agritrace_warehouse",
+  "default": "0"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Warehouse",
+  "fieldname": "custom_farm",
+  "fieldtype": "Link",
+  "insert_after": "company",
+  "label": "Farm",
+  "name": "Warehouse-custom_farm",
+  "options": "Farm"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Warehouse",
+  "fieldname": "custom_farmer",
+  "fieldtype": "Link",
+  "insert_after": "custom_farm",
+  "label": "Farmer",
+  "name": "Warehouse-custom_farmer",
+  "options": "Farmer",
+  "fetch_from": "custom_farm.farmer"
  }
 ]

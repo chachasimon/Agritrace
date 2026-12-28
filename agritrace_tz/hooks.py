@@ -4,6 +4,7 @@ app_publisher = "aakvatech limited"
 app_description = "agritrace it is the system for farmers management"
 app_email = "ngainachacha@gmail.com"
 app_license = "mit"
+required_apps = ["frappe/erpnext", "frappe/hrms"]
 
 fixtures = [
     {
@@ -20,6 +21,9 @@ fixtures = [
             "Stock Entry-custom_farm_plot",
             "Stock Entry-custom_farm",
             "Stock Entry-custom_farmer",
+            "Warehouse-custom_is_agritrace_warehouse",
+            "Warehouse-custom_farm",
+            "Warehouse-custom_farmer",
         ]]],
     },
     {

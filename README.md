@@ -5,11 +5,23 @@ agritrace it is the system for farmers management
 ### Installation
 
 You can install this app using the [bench](https://github.com/frappe/bench) CLI:
+ERPNext and Frappe HR (HRMS) are required and must be available on the bench.
+The CI workflow uses the `version-16` branches of Frappe, ERPNext, HRMS and
+Payments. The test site includes Payments for ERPNext test-record setup, which
+can recursively follow links to the Payment Gateway DocType. It is not an
+AgriTrace production dependency or a configured payment integration.
+The app supplies its Warehouse ownership fields as fixtures; standard
+warehouses do not require a farm, while AgriTrace warehouses require matching
+Farm and Farmer records.
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
+bench get-app --branch version-16 https://github.com/frappe/erpnext
+bench get-app --branch version-16 https://github.com/frappe/hrms
 bench get-app $URL_OF_THIS_REPO --branch main
-bench install-app agritrace_tz
+bench --site <site> install-app erpnext
+bench --site <site> install-app hrms
+bench --site <site> install-app agritrace_tz
 ```
 
 ### Farmer portal
@@ -18,6 +30,10 @@ The dashboard counts accessible records for the linked Farmer. Income and
 expense counts cover the current year through today; financial amounts are not
 totaled because the entries have no currency field. An unavailable metric means
 the account lacks read permission, not that there are no records.
+The dashboard also shows up to five accessible planned or in-progress activities
+and five non-completed crop cycles with expected harvest dates, starting today.
+The lists exclude cancelled records and omit missing or past dates; expected
+harvest dates are estimates, not evidence that a harvest occurred.
 The dashboard summary API returns `income_count` and `expense_count` instead
 of monetary totals. After deploying this dashboard update, clear the site
 website cache (`bench --site <site> clear-website-cache`) to remove older
@@ -32,6 +48,10 @@ Operations lists accessible Agricultural Activities and Farm Worker Assignments
 for the linked Farmer. For eligible Daily workers, completed tasks can be
 reviewed and approved by date through the existing attendance workflow.
 Assignments alone do not establish attendance or payroll payment.
+Workers lists readable Farm Worker records belonging to the linked Farmer,
+including workers without assignments. Search and filters apply to the displayed
+records; links to worker-specific assignments require read access to Operations
+records. The page does not display payroll amounts or infer attendance.
 Financials lists accessible Farm Income and Farm Expense records for the linked
 Farmer. These operational records do not establish accounting profit or payment.
 They have no currency field, so the page does not assign a currency or add
@@ -47,6 +67,9 @@ counts by their recorded dates. Harvest totals are omitted when the farm, crop
 cycle, quantity or unit is missing. Financial amounts are not aggregated.
 Missing read permissions are shown as unavailable; the portal does not grant
 Desk report permissions.
+Portal navigation links to all farmer pages, including Reports. Directory
+search and filters can be cleared when no records match; clearing them does
+not remove an Operations worker filter or a Reports date range.
 
 ### Reporting
 

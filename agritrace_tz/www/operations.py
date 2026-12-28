@@ -12,6 +12,13 @@ def get_context(context):
     context.page_title = portal_context["page_title"]
     context.no_cache = 1
     context.full_width = True
+    requested_worker = (getattr(frappe.local, "form_dict", None) or {}).get("worker")
+    if requested_worker is not None and not isinstance(requested_worker, str):
+        frappe.throw("Invalid worker filter.", frappe.ValidationError)
+    context.assignment_worker_filter = requested_worker
+    assignment_filters = {"farmer": context.current_farmer}
+    if requested_worker:
+        assignment_filters["worker"] = requested_worker
     context.activities = frappe.get_list(
         "Agricultural Activity",
         filters={"farmer": context.current_farmer},
@@ -24,7 +31,7 @@ def get_context(context):
     )
     context.assignments = frappe.get_list(
         "Farm Worker Assignment",
-        filters={"farmer": context.current_farmer},
+        filters=assignment_filters,
         fields=[
             "name", "worker", "farm", "plot", "crop_cycle", "start_date", "end_date",
             "assigned_roles", "status",

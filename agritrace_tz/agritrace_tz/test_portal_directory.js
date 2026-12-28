@@ -9,6 +9,7 @@ function createDirectory(singular, plural, records, filterNames) {
     const count = {};
     const noResults = {};
     const search = input();
+    const clear = input();
     const filters = filterNames.map((name) => ({ ...input(), dataset: { directoryFilter: name } }));
     const cards = records.map((record) => ({
         textContent: record.text,
@@ -22,10 +23,11 @@ function createDirectory(singular, plural, records, filterNames) {
             "[data-directory-search]": search,
             "[data-directory-count]": count,
             "[data-directory-no-results]": noResults,
+            "[data-directory-clear]": clear,
         })[selector],
         querySelectorAll: (selector) => selector === "[data-directory-filter]" ? filters : cards,
     };
-    return { directory, controls, search, filters, cards, count, noResults };
+    return { directory, controls, search, clear, filters, cards, count, noResults };
 }
 
 function input() {
@@ -33,6 +35,7 @@ function input() {
         value: "",
         handlers: {},
         addEventListener(event, handler) { this.handlers[event] = handler; },
+        focus() { this.focused = true; },
     };
 }
 
@@ -82,6 +85,26 @@ test("My Farms retains status filtering and counts", () => {
     assert.equal(farms.count.textContent, "2 farms");
 });
 
+test("workers combine search, status and payment type filters", () => {
+    const workers = createDirectory("worker", "workers", [
+        { text: "Amina Daily", "data-filter-status": "Active", "data-filter-payment": "Daily" },
+        { text: "Amani Monthly", "data-filter-status": "Inactive", "data-filter-payment": "Monthly" },
+        { text: "Juma Monthly", "data-filter-status": "Active", "data-filter-payment": "Monthly" },
+    ], ["status", "payment"]);
+    loadDirectories(workers);
+    workers.search.value = "am";
+    workers.search.handlers.input();
+    workers.filters[0].value = "Inactive";
+    workers.filters[0].handlers.change();
+    workers.filters[1].value = "Monthly";
+    workers.filters[1].handlers.change();
+    assert.deepEqual(workers.cards.map((card) => card.hidden), [true, false, true]);
+    assert.equal(workers.count.textContent, "1 worker");
+    workers.filters[1].value = "Daily";
+    workers.filters[1].handlers.change();
+    assert.equal(workers.noResults.hidden, false);
+});
+
 test("financial records combine farm, type and search filters", () => {
     const records = createDirectory("record", "records", [
         { text: "Crop Sales Farm A", "data-filter-farm": "Farm A", "data-filter-type": "Income" },
@@ -119,4 +142,40 @@ test("inventory search and farm filters work together", () => {
     stock.search.value = "rice";
     stock.search.handlers.input();
     assert.equal(stock.noResults.hidden, false);
+});
+
+test("clearing a no-results search restores that directory without changing another", () => {
+    const activities = createDirectory("activity", "activities", [
+        { text: "Plant Farm A", "data-filter-farm": "Farm A" },
+        { text: "Water Farm B", "data-filter-farm": "Farm B" },
+    ], ["farm"]);
+    const assignments = createDirectory("assignment", "assignments", [
+        { text: "Worker Farm A", "data-filter-farm": "Farm A" },
+    ], ["farm"]);
+    loadDirectories(activities, assignments);
+    activities.search.value = "plant";
+    activities.filters[0].value = "Farm B";
+    activities.search.handlers.input();
+    assignments.search.value = "worker";
+    assignments.search.handlers.input();
+    assert.equal(activities.noResults.hidden, false);
+
+    activities.clear.handlers.click();
+    assert.equal(activities.search.value, "");
+    assert.equal(activities.filters[0].value, "");
+    assert.deepEqual(activities.cards.map((card) => card.hidden), [false, false]);
+    assert.equal(activities.count.textContent, "2 activities");
+    assert.equal(activities.noResults.hidden, true);
+    assert.equal(activities.search.focused, true);
+    assert.equal(assignments.search.value, "worker");
+});
+
+test("each portal directory includes its own no-results clear control", () => {
+    for (const page of ["my-farms", "crop-planning", "operations", "workers", "financials", "inventory"]) {
+        const html = fs.readFileSync(path.join(__dirname, `../www/${page}.html`), "utf8");
+        const directories = html.match(/\bdata-directory\s+data-directory-singular/g) || [];
+        const clearStates = html.match(/data-directory-no-results hidden>[^]*?data-directory-clear[^]*?<\/div>/g) || [];
+        assert.ok(directories.length > 0, `${page} should have a directory`);
+        assert.equal(clearStates.length, directories.length, `${page} should have one clear control per directory`);
+    }
 });

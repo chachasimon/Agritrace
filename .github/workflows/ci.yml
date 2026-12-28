@@ -32,7 +32,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=12
 
     steps:
       - name: Clone
@@ -83,14 +83,21 @@ jobs:
       - name: Setup
         run: |
           pip install frappe-bench
-          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" ~/frappe-bench
+          bench init --frappe-branch version-16 --skip-redis-config-generation --skip-assets --python "$(which python)" ~/frappe-bench
 
       - name: Install
         working-directory: /home/runner/frappe-bench
         run: |
-          bench get-app agritrace_tz $GITHUB_WORKSPACE
+          bench get-app --branch version-16 --skip-assets https://github.com/frappe/erpnext
+          bench get-app --branch version-16 --skip-assets https://github.com/frappe/hrms
+          bench get-app --branch version-16 --skip-assets https://github.com/frappe/payments
+          ln -s "$GITHUB_WORKSPACE" /home/runner/agritrace_tz
+          bench get-app --soft-link --skip-assets /home/runner/agritrace_tz
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app erpnext
+          bench --site test_site install-app hrms
+          bench --site test_site install-app payments
           bench --site test_site install-app agritrace_tz
           bench build
         env:
@@ -103,3 +110,7 @@ jobs:
           bench --site test_site run-tests --app agritrace_tz
         env:
           TYPE: server
+
+      - name: Run portal JavaScript tests
+        working-directory: /home/runner/frappe-bench/apps/agritrace_tz
+        run: node --test agritrace_tz/agritrace_tz/test_dashboard.js agritrace_tz/agritrace_tz/test_portal_directory.js

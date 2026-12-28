@@ -2,13 +2,13 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261224-inventory">
+    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261228-portal">
 {% endblock %}
 
 {% block body_include %}
     {{ super() }}
     <script src="/assets/agritrace_tz/js/agritrace.js"></script>
-    <script src="/assets/agritrace_tz/js/directory-filters.js?v=20261223"></script>
+    <script src="/assets/agritrace_tz/js/directory-filters.js?v=20261228-portal"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -23,13 +23,14 @@
                     <small>Farmer portal</small>
                 </div>
             </div>
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Farmer portal">
                 <a class="nav-item" href="/farmer-dashboard"><span>🏠</span> Overview</a>
                 <a class="nav-item" href="/my-farms"><span>🌾</span> My farms</a>
                 <a class="nav-item" href="/crop-planning"><span>🧾</span> Crop planning</a>
                 <a class="nav-item" href="/operations"><span>🚜</span> Operations</a>
+                <a class="nav-item" href="/workers"><span>🧑‍🌾</span> Workers</a>
                 <a class="nav-item" href="/financials"><span>💰</span> Financials</a>
-                <a class="nav-item active" href="/inventory"><span>📦</span> Inventory</a>
+                <a class="nav-item active" aria-current="page" href="/inventory"><span>📦</span> Inventory</a>
                 <a class="nav-item" href="/reports"><span>📊</span> Reports</a>
             </nav>
         </aside>
@@ -70,7 +71,7 @@
                 {% if not can_view_stock %}
                 <p class="operations-empty" role="status">Stock quantities are unavailable because your account cannot read stock bins. Contact an administrator about appropriately scoped access.</p>
                 {% elif not warehouses %}
-                <p class="operations-empty">No accessible warehouses are linked to your farm account, so stock cannot be shown.</p>
+                <p class="operations-empty">No accessible warehouses are linked to your farm account, so stock cannot be shown. Contact your administrator if you expect a warehouse here.</p>
                 {% elif not stock %}
                 <p class="operations-empty">No accessible stock records were found in your linked warehouses.</p>
                 {% else %}
@@ -86,7 +87,7 @@
                     </article>
                     {% endfor %}
                 </div>
-                <p class="farm-empty" data-directory-no-results hidden>No stock records match your search and farm filter.</p>
+                <div class="directory-no-results" data-directory-no-results hidden><p role="status">No stock records match your search and farm filter.</p><button class="button secondary" type="button" data-directory-clear>Clear search and filters</button></div>
                 {% endif %}
             </section>
 

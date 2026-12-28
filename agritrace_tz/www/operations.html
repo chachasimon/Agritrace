@@ -2,13 +2,13 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261223-operations">
+    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261228-portal">
 {% endblock %}
 
 {% block body_include %}
     {{ super() }}
     <script src="/assets/agritrace_tz/js/agritrace.js"></script>
-    <script src="/assets/agritrace_tz/js/directory-filters.js?v=20261223"></script>
+    <script src="/assets/agritrace_tz/js/directory-filters.js?v=20261228-portal"></script>
     <script src="/assets/agritrace_tz/js/operations.js?v=20261223"></script>
 {% endblock %}
 
@@ -24,11 +24,12 @@
                     <small>Farmer portal</small>
                 </div>
             </div>
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Farmer portal">
                 <a class="nav-item" href="/farmer-dashboard"><span>🏠</span> Overview</a>
                 <a class="nav-item" href="/my-farms"><span>🌾</span> My farms</a>
                 <a class="nav-item" href="/crop-planning"><span>🧾</span> Crop planning</a>
-                <a class="nav-item active" href="/operations"><span>🚜</span> Operations</a>
+                <a class="nav-item active" aria-current="page" href="/operations"><span>🚜</span> Operations</a>
+                <a class="nav-item" href="/workers"><span>🧑‍🌾</span> Workers</a>
                 <a class="nav-item" href="/financials"><span>💰</span> Financials</a>
                 <a class="nav-item" href="/inventory"><span>📦</span> Inventory</a>
                 <a class="nav-item" href="/reports"><span>📊</span> Reports</a>
@@ -101,9 +102,9 @@
                     </article>
                     {% endfor %}
                 </div>
-                <p class="farm-empty" data-directory-no-results hidden>No activities match your search and filters.</p>
+                <div class="directory-no-results" data-directory-no-results hidden><p role="status">No activities match your search and filters.</p><button class="button secondary" type="button" data-directory-clear>Clear search and filters</button></div>
                 {% else %}
-                <p class="operations-empty">No field activities are available for your account yet.</p>
+                <p class="operations-empty">No field activities are available for your account yet. Contact your administrator if you expect to see activities here.</p>
                 {% endif %}
             </section>
 
@@ -138,6 +139,9 @@
                     </div>
                     {% endif %}
                 </div>
+                {% if assignment_worker_filter %}
+                <p class="operations-note">Showing assignments for the selected worker. <a href="/operations#assignment-directory-title">View all assignments</a></p>
+                {% endif %}
                 <p class="operations-note">Assignments do not by themselves establish attendance or payroll payment.</p>
                 {% if not daily_approval_available %}
                 <p class="operations-note">Daily work approval is available to linked Farmers with the required worker and assignment permissions.</p>
@@ -177,9 +181,9 @@
                     </article>
                     {% endfor %}
                 </div>
-                <p class="farm-empty" data-directory-no-results hidden>No assignments match your search and filters.</p>
+                <div class="directory-no-results" data-directory-no-results hidden><p role="status">No assignments match your search and filters.</p><button class="button secondary" type="button" data-directory-clear>Clear search and filters</button></div>
                 {% else %}
-                <p class="operations-empty">No worker assignments are available for your account yet.</p>
+                <p class="operations-empty">{% if assignment_worker_filter %}No assignments are available for the selected worker. Use “View all assignments” above to remove the worker filter.{% else %}No worker assignments are available for your account yet. Contact your administrator if you expect to see assignments here.{% endif %}</p>
                 {% endif %}
             </section>
         </main>

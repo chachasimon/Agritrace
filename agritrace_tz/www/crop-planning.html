@@ -2,13 +2,13 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261223-crops">
+    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261228-portal">
 {% endblock %}
 
 {% block body_include %}
     {{ super() }}
     <script src="/assets/agritrace_tz/js/agritrace.js"></script>
-    <script src="/assets/agritrace_tz/js/directory-filters.js?v=20261223"></script>
+    <script src="/assets/agritrace_tz/js/directory-filters.js?v=20261228-portal"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -23,11 +23,12 @@
                     <small>Farmer portal</small>
                 </div>
             </div>
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="Farmer portal">
                 <a class="nav-item" href="/farmer-dashboard"><span>🏠</span> Overview</a>
                 <a class="nav-item" href="/my-farms"><span>🌾</span> My farms</a>
-                <a class="nav-item active" href="/crop-planning"><span>🧾</span> Crop planning</a>
+                <a class="nav-item active" aria-current="page" href="/crop-planning"><span>🧾</span> Crop planning</a>
                 <a class="nav-item" href="/operations"><span>🚜</span> Operations</a>
+                <a class="nav-item" href="/workers"><span>🧑‍🌾</span> Workers</a>
                 <a class="nav-item" href="/financials"><span>💰</span> Financials</a>
                 <a class="nav-item" href="/inventory"><span>📦</span> Inventory</a>
                 <a class="nav-item" href="/reports"><span>📊</span> Reports</a>
@@ -107,12 +108,13 @@
                     </article>
                     {% endfor %}
                 </div>
-                <p class="farm-empty" data-directory-no-results hidden>No crop cycles match your search and filters.</p>
+                <div class="directory-no-results" data-directory-no-results hidden><p role="status">No crop cycles match your search and filters.</p><button class="button secondary" type="button" data-directory-clear>Clear search and filters</button></div>
             </section>
             {% else %}
             <section class="farm-empty">
                 <h2>No crop cycles found</h2>
                 <p>No crop cycles are available for your account yet. Contact your administrator if you expect to see a crop cycle here.</p>
+                <p><a class="upcoming-link" href="/my-farms">View my farms</a></p>
             </section>
             {% endif %}
         </main>
