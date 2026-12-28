@@ -16,6 +16,7 @@ operations_page = import_module("agritrace_tz.www.operations")
 financials_page = import_module("agritrace_tz.www.financials")
 inventory_page = import_module("agritrace_tz.www.inventory")
 reports_page = import_module("agritrace_tz.www.reports")
+dashboard_page = import_module("agritrace_tz.www.farmer_dashboard")
 
 
 class TestFarmerPortalSecurity(FrappeTestCase):
@@ -401,58 +402,75 @@ class TestFarmerPortalSecurity(FrappeTestCase):
         other_owner.get.assert_not_called()
         no_write.get.assert_not_called()
 
-    def test_dashboard_summary_resolves_logged_in_farmer_without_fallback(self):
-        def count_records(doctype, filters=None):
-            if doctype == "Farm":
-                self.assertEqual(filters, {"farmer": "FARM-001", "status": "Active"})
-                return 7
-            if doctype == "Crop Cycle":
-                return 2
-            if doctype == "Agricultural Activity":
-                return 3
-            return 4
+    def test_dashboard_summary_uses_permission_aware_farmer_scoped_queries(self):
+        def get_records(doctype, **kwargs):
+            self.assertEqual(kwargs["filters"]["farmer"], "FARM-001")
+            if kwargs["fields"] == [{"COUNT": "name", "as": "total"}]:
+                return [frappe._dict(total=7 if doctype == "Farm" else 0)]
+            return [frappe._dict(name=f"{doctype}-1")]
 
-        def sum_records(query, parameters):
-            if "tabFarm Expense" in query:
-                return [(1200.0,)]
-            if "tabFarm Income" in query:
-                return [(3200.0,)]
-            self.fail(f"Unexpected dashboard total query: {query}")
-
-        with patch("agritrace_tz.agritrace_tz.api.frappe.session.user", "farmer@example.com"), patch(
-            "agritrace_tz.agritrace_tz.api.frappe.get_roles",
-            return_value=["Farmer"],
-        ), patch(
-            "agritrace_tz.agritrace_tz.api.get_linked_farmer",
-            return_value="FARM-001",
-        ), patch(
-            "agritrace_tz.agritrace_tz.api.frappe.get_all",
-            return_value=[{"name": "F-01", "farm_name": "Alpha", "status": "Active"}],
-        ), patch(
-            "agritrace_tz.agritrace_tz.api.frappe.db.count",
-            side_effect=count_records,
-        ), patch(
-            "agritrace_tz.agritrace_tz.api.frappe.db.sql",
-            side_effect=sum_records,
-        ) as sql_mock, patch(
-            "agritrace_tz.agritrace_tz.api.nowdate",
-            return_value="2026-12-31",
-        ), patch(
-            "agritrace_tz.agritrace_tz.api.frappe.db.get_value",
-            return_value="Farmer One",
+        with patch("agritrace_tz.agritrace_tz.api._resolve_farmer_for_portal", return_value="FARM-001"), patch(
+            "agritrace_tz.agritrace_tz.api.nowdate", return_value="2026-06-30"
+        ), patch.object(frappe, "has_permission", return_value=True), patch.object(
+            frappe, "get_list", side_effect=get_records
+        ) as get_list, patch.object(frappe, "get_all") as get_all, patch.object(
+            frappe.db, "get_value", return_value="Farmer One"
         ):
             payload = get_farmer_dashboard_summary()
 
-        self.assertEqual(payload["farmer"], "FARM-001")
         self.assertEqual(payload["metrics"]["farm_count"], 7)
-        self.assertEqual(payload["metrics"]["expense_total"], 1200.0)
-        self.assertEqual(payload["metrics"]["income_total"], 3200.0)
+        self.assertEqual(payload["metrics"]["income_count"], 0)
+        self.assertNotIn("income_total", payload["metrics"])
+        self.assertNotIn("expense_total", payload["metrics"])
         self.assertEqual(len(payload["farms"]), 1)
+        get_all.assert_not_called()
+        calls = {call.args[0]: call for call in get_list.call_args_list if call.kwargs["fields"] == [
+            {"COUNT": "name", "as": "total"}
+        ]}
+        self.assertEqual(calls["Farm"].kwargs["filters"]["status"], "Active")
+        for doctype, field in [("Farm Income", "income_date"), ("Farm Expense", "expense_date")]:
+            self.assertEqual(
+                calls[doctype].kwargs["filters"][field],
+                ["between", [date(2026, 1, 1), date(2026, 6, 30)]],
+            )
+        harvest_list = next(
+            call for call in get_list.call_args_list
+            if call.args[0] == "Harvest Record" and call.kwargs["fields"] != [{"COUNT": "name", "as": "total"}]
+        )
+        self.assertIn("uom", harvest_list.kwargs["fields"])
 
-        expense_query, expense_parameters = sql_mock.call_args_list[0].args
-        income_query, income_parameters = sql_mock.call_args_list[1].args
-        self.assertIn("expense_date BETWEEN %s AND %s", expense_query)
-        self.assertIn("income_date BETWEEN %s AND %s", income_query)
-        expected_period = ("FARM-001", date(2026, 1, 1), date(2026, 12, 31))
-        self.assertEqual(expense_parameters, expected_period)
-        self.assertEqual(income_parameters, expected_period)
+    def test_dashboard_unreadable_data_is_unavailable_not_zero(self):
+        with patch("agritrace_tz.agritrace_tz.api._resolve_farmer_for_portal", return_value="FARM-001"), patch.object(
+            frappe, "has_permission", side_effect=lambda doctype, permission: doctype == "Crop Cycle"
+        ), patch.object(frappe, "get_list", return_value=[frappe._dict(total=0)]) as get_list, patch.object(
+            frappe.db, "get_value", return_value="Farmer One"
+        ):
+            payload = get_farmer_dashboard_summary()
+        self.assertIsNone(payload["farms"])
+        self.assertIsNone(payload["recent_activity"])
+        self.assertIsNone(payload["metrics"]["income_count"])
+        self.assertIsNone(payload["metrics"]["harvest_count"])
+        self.assertEqual(payload["metrics"]["crop_cycle_count"], 0)
+        get_list.assert_called_once()
+
+    def test_dashboard_rejects_unlinked_user_before_reading_records(self):
+        with patch("agritrace_tz.agritrace_tz.api._resolve_farmer_for_portal", side_effect=frappe.PermissionError), patch.object(
+            frappe, "get_list"
+        ) as get_list:
+            with self.assertRaises(frappe.PermissionError):
+                get_farmer_dashboard_summary()
+        get_list.assert_not_called()
+
+    def test_dashboard_controller_is_discoverable_and_disables_cache(self):
+        page = TemplatePage("farmer-dashboard")
+        page.set_pymodule()
+        self.assertEqual(page.pymodule_name, "agritrace_tz.www.farmer_dashboard")
+        portal = {
+            "current_user": "farmer@example.com", "current_farmer": "FARM-001",
+            "farmer_name": "Farmer One", "page_title": "Farmer Dashboard",
+        }
+        with patch.object(dashboard_page, "get_farmer_portal_context", return_value=portal) as access:
+            context = frappe._dict()
+            dashboard_page.get_context(context)
+        access.assert_called_once_with("/farmer-dashboard", "Farmer Dashboard")
+        self.assertEqual(context.no_cache, 1)

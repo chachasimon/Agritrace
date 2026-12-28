@@ -14,6 +14,14 @@ bench install-app agritrace_tz
 
 ### Farmer portal
 
+The dashboard counts accessible records for the linked Farmer. Income and
+expense counts cover the current year through today; financial amounts are not
+totaled because the entries have no currency field. An unavailable metric means
+the account lacks read permission, not that there are no records.
+The dashboard summary API returns `income_count` and `expense_count` instead
+of monetary totals. After deploying this dashboard update, clear the site
+website cache (`bench --site <site> clear-website-cache`) to remove older
+cached dashboard pages.
 The My Farms page lists Farm records linked to the signed-in Farmer that the
 user is permitted to read. Farm details and filters are available on the page;
 accounts without a linked Farmer cannot access it.

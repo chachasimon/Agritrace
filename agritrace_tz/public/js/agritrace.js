@@ -44,36 +44,48 @@ frappe.ready(() => {
           return;
         }
 
-        const summary = response.message || {};
-        const metrics = summary.metrics || {};
-        const farms = summary.farms || [];
-        const recent = summary.recent_activity || [];
-
-        setMetric('farm_count', metrics.farm_count || 0);
-        setMetric('crop_cycle_count', metrics.crop_cycle_count || 0);
-        setMetric('activity_count', metrics.activity_count || 0);
-        setMetric('harvest_count', metrics.harvest_count || 0);
-        setMetric('expense_total', `TSh ${Number(metrics.expense_total || 0).toLocaleString()}`);
-        setMetric('income_total', `TSh ${Number(metrics.income_total || 0).toLocaleString()}`);
-
-        if (!farms.length && !recent.length) {
-          dashboardEmpty.classList.remove('hidden');
-          recentActivityTable.innerHTML = '<tr><td colspan="4">No recent farm records found.</td></tr>';
+        const summary = response.message;
+        if (!summary || !summary.metrics) {
+          dashboardError.textContent = 'Unable to load your farm dashboard. Please try again.';
+          dashboardError.classList.remove('hidden');
           return;
         }
+        const metrics = summary.metrics;
+        const farms = summary.farms;
+        const recent = summary.recent_activity;
 
-        const rows = recent.length
-          ? recent.map((row) => `
-              <tr>
-                <td>${row.name || 'Harvest record'}</td>
-                <td>${row.farm || '—'}</td>
-                <td>${row.harvest_date || '—'}</td>
-                <td>${row.total_quantity || '0'}</td>
-              </tr>
-            `).join('')
-          : '<tr><td colspan="4">No recent activity for this Farmer yet.</td></tr>';
+        ['farm_count', 'crop_cycle_count', 'activity_count', 'harvest_count', 'expense_count', 'income_count']
+          .forEach((key) => setMetric(key, metrics[key] == null ? 'Unavailable' : metrics[key]));
 
-        recentActivityTable.innerHTML = rows;
+        if (Array.isArray(farms) && Array.isArray(recent) && !farms.length && !recent.length) {
+          dashboardEmpty.classList.remove('hidden');
+        }
+
+        recentActivityTable.replaceChildren();
+        if (!Array.isArray(recent) || !recent.length) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.colSpan = 4;
+          cell.textContent = !Array.isArray(recent)
+            ? 'Harvest records are unavailable for your account.'
+            : 'No recent harvest records are available.';
+          row.appendChild(cell);
+          recentActivityTable.appendChild(row);
+          return;
+        }
+        recent.forEach((harvest) => {
+          const row = document.createElement('tr');
+          const quantity = harvest.total_quantity == null
+            ? 'Not recorded'
+            : `${harvest.total_quantity} ${harvest.uom || '(unit not recorded)'}`;
+          [harvest.name || 'Harvest record', harvest.farm || '—', harvest.harvest_date || '—', quantity]
+            .forEach((value) => {
+              const cell = document.createElement('td');
+              cell.textContent = value;
+              row.appendChild(cell);
+            });
+          recentActivityTable.appendChild(row);
+        });
       },
       error: (err) => {
         dashboardLoading.classList.add('hidden');

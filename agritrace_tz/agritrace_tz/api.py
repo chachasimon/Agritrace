@@ -31,59 +31,40 @@ def get_farmer_dashboard_summary():
     today = getdate(nowdate())
     year_start = today.replace(month=1, day=1)
 
-    farms = frappe.get_all(
-        "Farm",
-        filters={"farmer": farmer},
-        fields=["name", "farm_name", "status"],
-        order_by="creation desc",
-        limit_page_length=5,
-    )
+    def count_records(doctype, filters):
+        if not frappe.has_permission(doctype, "read"):
+            return None
+        return frappe.get_list(
+            doctype,
+            filters={"farmer": farmer, **filters},
+            fields=[{"COUNT": "name", "as": "total"}],
+        )[0].total
 
-    active_farm_count = frappe.db.count(
-        "Farm",
-        {"farmer": farmer, "status": "Active"},
-    )
-    crop_cycles = frappe.db.count("Crop Cycle", {"farmer": farmer})
-    active_activities = frappe.db.count("Agricultural Activity", {"farmer": farmer})
-    harvest_records = frappe.db.count("Harvest Record", {"farmer": farmer})
-
-    expense_total = frappe.db.sql(
-        """
-            SELECT COALESCE(SUM(amount), 0)
-            FROM `tabFarm Expense`
-            WHERE farmer = %s AND expense_date BETWEEN %s AND %s
-        """,
-        (farmer, year_start, today),
-    )[0][0] or 0
-
-    income_total = frappe.db.sql(
-        """
-            SELECT COALESCE(SUM(amount), 0)
-            FROM `tabFarm Income`
-            WHERE farmer = %s AND income_date BETWEEN %s AND %s
-        """,
-        (farmer, year_start, today),
-    )[0][0] or 0
+    can_read_farms = frappe.has_permission("Farm", "read")
+    can_read_harvests = frappe.has_permission("Harvest Record", "read")
+    farms = frappe.get_list(
+        "Farm", filters={"farmer": farmer}, fields=["name", "farm_name", "status"],
+        order_by="creation desc", limit_page_length=5,
+    ) if can_read_farms else None
+    recent_harvests = frappe.get_list(
+        "Harvest Record", filters={"farmer": farmer},
+        fields=["name", "farm", "harvest_date", "total_quantity", "uom"],
+        order_by="creation desc", limit_page_length=5,
+    ) if can_read_harvests else None
 
     return {
         "farmer": farmer,
         "farmer_name": frappe.db.get_value("Farmer", farmer, "farmer_name"),
         "farms": farms,
         "metrics": {
-            "farm_count": active_farm_count,
-            "crop_cycle_count": crop_cycles,
-            "activity_count": active_activities,
-            "harvest_count": harvest_records,
-            "expense_total": float(expense_total or 0),
-            "income_total": float(income_total or 0),
+            "farm_count": count_records("Farm", {"status": "Active"}),
+            "crop_cycle_count": count_records("Crop Cycle", {}),
+            "activity_count": count_records("Agricultural Activity", {}),
+            "harvest_count": count_records("Harvest Record", {}),
+            "expense_count": count_records("Farm Expense", {"expense_date": ["between", [year_start, today]]}),
+            "income_count": count_records("Farm Income", {"income_date": ["between", [year_start, today]]}),
         },
-        "recent_activity": frappe.get_all(
-            "Harvest Record",
-            filters={"farmer": farmer},
-            fields=["name", "farm", "harvest_date", "total_quantity"],
-            order_by="creation desc",
-            limit_page_length=5,
-        ),
+        "recent_activity": recent_harvests,
     }
 
 

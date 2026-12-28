@@ -1,5 +1,15 @@
 {% extends "templates/web.html" %}
 
+{% block head_include %}
+    {{ super() }}
+    <link rel="stylesheet" href="/assets/agritrace_tz/css/agritrace.css?v=20261228-dashboard">
+{% endblock %}
+
+{% block body_include %}
+    {{ super() }}
+    <script src="/assets/agritrace_tz/js/agritrace.js?v=20261228-dashboard"></script>
+{% endblock %}
+
 {% block page_content %}
 {% include "templates/includes/site_header.html" %}
 <div class="dashboard-page">
@@ -46,19 +56,19 @@
             <section class="kpi-grid" data-dashboard-summary>
                 <article class="kpi-card">
                     <small>Active farms</small>
-                    <strong data-metric="farm_count">0</strong>
+                    <strong data-metric="farm_count">—</strong>
                 </article>
                 <article class="kpi-card">
                     <small>Crop cycles</small>
-                    <strong data-metric="crop_cycle_count">0</strong>
+                    <strong data-metric="crop_cycle_count">—</strong>
                 </article>
                 <article class="kpi-card">
                     <small>Activities</small>
-                    <strong data-metric="activity_count">0</strong>
+                    <strong data-metric="activity_count">—</strong>
                 </article>
                 <article class="kpi-card">
-                    <small>Recorded income (year to date)</small>
-                    <strong data-metric="income_total">TSh 0</strong>
+                    <small>Income records (year to date)</small>
+                    <strong data-metric="income_count">—</strong>
                 </article>
             </section>
 
@@ -66,9 +76,10 @@
                 <div class="panel">
                     <h3>Production and finance</h3>
                     <ul class="list">
-                        <li><span>Harvest records</span><span class="meta-badge" data-metric="harvest_count">0</span></li>
-                        <li><span>Recorded expenses (year to date)</span><span class="meta-badge" data-metric="expense_total">TSh 0</span></li>
+                        <li><span>Harvest records</span><span class="meta-badge" data-metric="harvest_count">—</span></li>
+                        <li><span>Expense records (year to date)</span><span class="meta-badge" data-metric="expense_count">—</span></li>
                     </ul>
+                    <p>Financial entries do not record currency. Counts are not totals, profit or proof of payment.</p>
                 </div>
                 <div class="panel">
                     <h3>Quick actions</h3>
@@ -81,7 +92,7 @@
             </section>
 
             <section class="panel">
-                <h3>Recent farm activity</h3>
+                <h3>Recently created harvest records</h3>
                 <div class="table-wrap">
                     <table class="data-table">
                         <thead>
