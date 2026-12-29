@@ -1,0 +1,53 @@
+<form class="farm-form" data-cycle-form{% if cycle %} data-cycle-name="{{ cycle.name|e }}" data-modified="{{ cycle.modified|e }}"{% endif %} hidden>
+    {% if not cycle %}
+    <label>Crop cycle name <input name="crop_cycle_name" type="text" required maxlength="140"></label>
+    <label>Farm
+        <select name="farm" data-cycle-farm required>
+            <option value="">Select a farm</option>
+            {% for farm in available_farms %}<option value="{{ farm.name|e }}">{{ farm.name|e }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Plot
+        <select name="plot" data-cycle-plot required>
+            <option value="">Select a farm first</option>
+            {% for plot in available_plots %}<option value="{{ plot.name|e }}" data-farm="{{ plot.farm|e }}">{{ plot.name|e }}</option>{% endfor %}
+        </select>
+    </label>
+    <p data-cycle-plot-message aria-live="polite"></p>
+    <label>Crop
+        <select name="crop" required>
+            <option value="">Select a crop</option>
+            {% for crop in available_crops %}<option value="{{ crop.name|e }}">{{ crop.name|e }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Season
+        <select name="agricultural_season" required>
+            <option value="">Select a season</option>
+            {% for season in available_seasons %}<option value="{{ season.name|e }}">{{ season.name|e }} ({{ season.start_date|e }} to {{ season.end_date|e }})</option>{% endfor %}
+        </select>
+    </label>
+    {% else %}
+    <p>The cycle name, farm, plot, crop and season cannot be changed here.</p>
+    {% endif %}
+    <label>Planting date <input name="planting_date" type="date" required value="{{ (cycle.planting_date or '' if cycle else '')|e }}"></label>
+    <label>Expected harvest date <input name="expected_harvest_date" type="date" value="{{ (cycle.expected_harvest_date or '' if cycle else '')|e }}"></label>
+    <label>Actual harvest date <input name="actual_harvest_date" type="date" value="{{ (cycle.actual_harvest_date or '' if cycle else '')|e }}"></label>
+    <label>Status
+        <select name="status" required>
+            {% for option in ("Planned", "Planted", "Growing", "Harvesting", "Completed", "Cancelled") %}
+            <option value="{{ option }}" {% if (cycle and cycle.status == option) or (not cycle and option == "Planned") %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Measured cultivated area <input name="cultivated_area" type="number" min="0" step="any" value="{{ (cycle.cultivated_area if cycle and cycle.cultivated_area else '')|e }}"></label>
+    <label>Cultivated area unit
+        <select name="cultivated_area_unit">
+            <option value="">Not recorded</option>
+            {% for option in ("Acre", "Hectare") %}<option value="{{ option }}" {% if cycle and cycle.cultivated_area_unit == option %}selected{% endif %}>{{ option }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Notes <textarea name="notes">{{ (cycle.notes or '' if cycle else '')|e }}</textarea></label>
+    <button class="button secondary" type="submit">{% if cycle %}Save changes{% else %}Create crop cycle{% endif %}</button>
+    <p role="status" aria-live="polite"></p>
+</form>
+<noscript>Enable JavaScript to save crop cycle details.</noscript>

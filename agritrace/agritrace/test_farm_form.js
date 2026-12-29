@@ -14,7 +14,10 @@ function setup(dataset = {}) {
         hidden: true,
         dataset,
         fields: [["farm_code", "F1"], ["location", "North"]],
-        querySelector: (selector) => selector === 'button[type="submit"]' ? button : message,
+        hasAttribute: (name) => name === "data-cycle-form" && Boolean(dataset.isCycle),
+        querySelector: (selector) => ({
+            'button[type="submit"]': button, '[role="status"]': message,
+        })[selector] || null,
         addEventListener: (_event, handler) => { submit = handler; },
     };
     const script = fs.readFileSync(path.join(__dirname, "../public/js/farm-form.js"), "utf8");
@@ -62,4 +65,57 @@ test("an unconfirmed response does not imply a successful save", () => {
     page.request().callback({});
     assert.match(page.message.textContent, /could not be confirmed/i);
     assert.equal(page.reloaded(), false);
+});
+
+test("crop cycle edits submit the record version through the cycle endpoint", () => {
+    const page = setup({ isCycle: true, cycleName: "Cycle 1", modified: "2026-01-01 10:00:00" });
+    page.submit();
+    assert.equal(page.request().method, "agritrace.agritrace.api.update_portal_crop_cycle");
+    assert.equal(page.request().args.name, "Cycle 1");
+    assert.equal(page.request().args.modified, "2026-01-01 10:00:00");
+    assert.equal(page.request().type, "POST");
+});
+
+test("crop cycle creation filters plot options by selected farm", () => {
+    const options = [
+        { value: "", dataset: {} },
+        { value: "Plot A", dataset: { farm: "Farm A" } },
+        { value: "Plot B", dataset: { farm: "Farm B" } },
+    ];
+    const farm = { value: "", addEventListener(_event, handler) { this.change = handler; } };
+    const plot = { value: "", options, get selectedOptions() { return [options.find((o) => o.value === this.value)]; } };
+    const message = {};
+    let submit;
+    let request;
+    const form = {
+        hidden: true, dataset: {},
+        hasAttribute: () => true,
+        querySelector: (selector) => ({
+            "[data-cycle-farm]": farm, "[data-cycle-plot]": plot,
+            "[data-cycle-plot-message]": message,
+            'button[type="submit"]': {}, '[role="status"]': {},
+        })[selector],
+        addEventListener(_event, handler) { submit = handler; },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../public/js/farm-form.js"), "utf8"), {
+        frappe: { ready: (callback) => callback(), call: (options) => { request = options; } },
+        document: { querySelectorAll: () => [form] },
+        FormData: class { entries() { return []; } },
+        window: { location: { reload() {} } },
+    });
+    assert.equal(options[1].disabled, true);
+    farm.value = "Farm A";
+    farm.change();
+    assert.equal(options[1].disabled, false);
+    assert.equal(options[2].disabled, true);
+    plot.value = "Plot A";
+    farm.value = "Farm B";
+    farm.change();
+    assert.equal(plot.value, "");
+    assert.equal(options[2].disabled, false);
+    farm.value = "Farm C";
+    farm.change();
+    assert.match(message.textContent, /no accessible active plots/i);
+    submit({ preventDefault() {} });
+    assert.equal(request.method, "agritrace.agritrace.api.create_portal_crop_cycle");
 });

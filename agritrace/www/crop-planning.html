@@ -2,13 +2,14 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261228-portal">
+    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261230-cycles">
 {% endblock %}
 
 {% block body_include %}
     {{ super() }}
     <script src="/assets/agritrace/js/agritrace.js"></script>
     <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
+    <script src="/assets/agritrace/js/farm-form.js?v=20261230"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -40,10 +41,28 @@
                 <div>
                     <span class="eyebrow">Your growing seasons</span>
                     <h1 class="dashboard-title">Crop planning</h1>
-                    <p class="farm-intro">Review your recorded crop cycles, planting dates, and harvest plans.</p>
+                    <p class="farm-intro">Review and manage your recorded crop cycles, planting dates, and harvest plans.</p>
                 </div>
                 <a class="button ghost" href="/farmer-dashboard">Back to dashboard</a>
             </div>
+
+            {% if can_create_cycle %}
+            <section class="farm-create crop-cycle-create">
+                {% if cycle_missing_access %}
+                <p class="crop-cycle-create-notice">Crop cycle creation requires read access to: {{ cycle_missing_access|join(", ")|e }}. Contact your administrator.</p>
+                {% elif cycle_missing_choices %}
+                <p class="crop-cycle-create-notice">Crop cycle creation requires an accessible {{ cycle_missing_choices|join(", ")|e }}. Contact your administrator if these records are missing.</p>
+                {% else %}
+                <details>
+                    <summary>Create crop cycle</summary>
+                    <div class="crop-cycle-create-panel">
+                    {% set cycle = none %}
+                    {% include "templates/includes/crop_cycle_form.html" %}
+                    </div>
+                </details>
+                {% endif %}
+            </section>
+            {% endif %}
 
             {% if crop_cycles %}
             <section class="farm-directory" aria-labelledby="crop-directory-title" data-directory data-directory-singular="crop cycle" data-directory-plural="crop cycles">
@@ -84,6 +103,7 @@
                 <div class="farm-grid">
                     {% for cycle in crop_cycles %}
                     <article class="card farm-card" data-directory-card data-filter-farm="{{ (cycle.farm or '')|e }}" data-filter-status="{{ (cycle.status or '')|e }}">
+                        <div data-directory-search-content>
                         <div class="farm-card-heading">
                             <span class="farm-card-icon" aria-hidden="true">🌱</span>
                             <span class="farm-status">{{ (cycle.status or "Status not recorded")|e }}</span>
@@ -105,6 +125,13 @@
                                 </div>
                             </dl>
                         </details>
+                        </div>
+                        {% if cycle.can_edit %}
+                        <details class="farm-details">
+                            <summary>Edit crop cycle</summary>
+                            {% include "templates/includes/crop_cycle_form.html" %}
+                        </details>
+                        {% endif %}
                     </article>
                     {% endfor %}
                 </div>

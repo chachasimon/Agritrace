@@ -99,6 +99,19 @@ test("farm search excludes edit form labels and options", () => {
     assert.equal(farms.cards[0].hidden, false);
 });
 
+test("crop cycle search excludes edit form labels and options", () => {
+    const cycles = createDirectory("crop cycle", "crop cycles", [
+        { text: "Maize Planned Edit Completed", searchText: "Maize Planned", "data-filter-status": "Planned" },
+    ], ["status"]);
+    loadDirectories(cycles);
+    cycles.search.value = "Completed";
+    cycles.search.handlers.input();
+    assert.equal(cycles.cards[0].hidden, true);
+    cycles.search.value = "Maize";
+    cycles.search.handlers.input();
+    assert.equal(cycles.cards[0].hidden, false);
+});
+
 test("workers combine search, status and payment type filters", () => {
     const workers = createDirectory("worker", "workers", [
         { text: "Amina Daily", "data-filter-status": "Active", "data-filter-payment": "Daily" },

@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from math import isfinite
 
@@ -11,6 +12,90 @@ FARM_EDIT_FIELDS = {
     "farm_code", "location", "district", "region", "total_size",
     "area_unit", "ownership_type", "registration_date", "status",
 }
+
+CROP_CYCLE_EDIT_FIELDS = {
+    "planting_date", "expected_harvest_date", "actual_harvest_date",
+    "status", "cultivated_area", "cultivated_area_unit", "notes",
+}
+CROP_CYCLE_CREATE_FIELDS = {
+    "crop_cycle_name", "farm", "plot", "crop", "agricultural_season",
+}
+
+
+def _crop_cycle_values(values, create=False):
+    if isinstance(values, str):
+        values = frappe.parse_json(values)
+    if not isinstance(values, dict):
+        frappe.throw(_("Invalid crop cycle details."))
+    allowed = CROP_CYCLE_EDIT_FIELDS | (CROP_CYCLE_CREATE_FIELDS if create else set())
+    if set(values) != allowed or any(not isinstance(value, str) for value in values.values()):
+        frappe.throw(_("Invalid crop cycle details."))
+    values = {key: value.strip() for key, value in values.items()}
+    required = {"planting_date", "status"} | (CROP_CYCLE_CREATE_FIELDS if create else set())
+    if any(not values[field] for field in required):
+        frappe.throw(_("Complete all required crop cycle fields."))
+    for field in ("planting_date", "expected_harvest_date", "actual_harvest_date"):
+        if values[field]:
+            try:
+                values[field] = date.fromisoformat(values[field]).isoformat()
+            except ValueError:
+                frappe.throw(_("Enter valid crop cycle dates."))
+        else:
+            values[field] = None
+    if values["cultivated_area"]:
+        try:
+            area = Decimal(values["cultivated_area"])
+        except InvalidOperation:
+            frappe.throw(_("Measured cultivated area must be a positive number."))
+        if not area.is_finite() or area <= 0 or not isfinite(float(area)) or float(area) == 0:
+            frappe.throw(_("Measured cultivated area must be a positive number."))
+        values["cultivated_area"] = float(area)
+    else:
+        values["cultivated_area"] = 0
+    return values
+
+
+@frappe.whitelist(methods=["POST"])
+def create_portal_crop_cycle(values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not frappe.has_permission("Crop Cycle", "create"):
+        frappe.throw(_("You do not have permission to create crop cycles."), frappe.PermissionError)
+    values = _crop_cycle_values(values, create=True)
+    linked_docs = {}
+    for field, doctype in (
+        ("farm", "Farm"), ("plot", "Farm Plot"), ("crop", "Crop"),
+        ("agricultural_season", "Agricultural Season"),
+    ):
+        linked_docs[field] = frappe.get_doc(doctype, values[field])
+        linked_docs[field].check_permission("read")
+    if (
+        linked_docs["farm"].farmer != farmer
+        or linked_docs["plot"].farm != values["farm"]
+        or (linked_docs["plot"].farmer and linked_docs["plot"].farmer != farmer)
+        or linked_docs["agricultural_season"].farmer != farmer
+    ):
+        frappe.throw(_("You cannot use the selected crop cycle links."), frappe.PermissionError)
+    doc = frappe.new_doc("Crop Cycle")
+    doc.update(values)
+    doc.farmer = farmer
+    doc.insert()
+    return {"name": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_portal_crop_cycle(name, modified, values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not isinstance(name, str) or not name or not isinstance(modified, str) or not modified:
+        frappe.throw(_("Invalid crop cycle details."))
+    doc = frappe.get_doc("Crop Cycle", name)
+    if doc.farmer != farmer:
+        frappe.throw(_("You cannot edit this crop cycle."), frappe.PermissionError)
+    doc.check_permission("write")
+    if str(doc.modified) != modified:
+        frappe.throw(_("This crop cycle has changed. Refresh the page before editing it again."))
+    doc.update(_crop_cycle_values(values))
+    doc.save()
+    return {"name": doc.name}
 
 
 def _farm_values(values, create=False):

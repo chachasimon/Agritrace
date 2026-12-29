@@ -1644,6 +1644,54 @@ body:has(.dashboard-page--reports) > .web-footer {
   font-weight: 700;
 }
 
+.crop-cycle-create summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0.7rem 1.15rem;
+  border: 1px solid #fff;
+  border-radius: 12px;
+  background: #eaf7ee;
+  color: #0f5f36;
+  list-style: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.crop-cycle-create summary::-webkit-details-marker {
+  display: none;
+}
+
+.crop-cycle-create summary::before {
+  content: "+";
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.crop-cycle-create details[open] summary::before {
+  content: "-";
+}
+
+.crop-cycle-create summary:hover,
+.crop-cycle-create summary:focus-visible {
+  background: #fff;
+  outline: 3px solid #9de6b2;
+  outline-offset: 3px;
+}
+
+.crop-cycle-create-panel,
+.crop-cycle-create-notice {
+  margin-top: 1rem;
+  padding: 1.4rem;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--agrifarm-ink);
+}
+
+.crop-cycle-create-panel .farm-form {
+  margin-top: 0;
+}
+
 .farm-form {
   display: grid;
   gap: 0.75rem;
@@ -1662,7 +1710,8 @@ body:has(.dashboard-page--reports) > .web-footer {
 }
 
 .farm-form input,
-.farm-form select {
+.farm-form select,
+.farm-form textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;

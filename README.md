@@ -48,6 +48,12 @@ in the portal. Refresh the page if a farm was modified by another user.
 Crop Planning similarly lists accessible Crop Cycles linked to that Farmer,
 including recorded planting and harvest dates. Its farm and status filters
 apply to the displayed cycles; it does not calculate yields or milestones.
+Users with Crop Cycle create or write permission can create cycles and edit
+their own accessible cycles. Creation requires read access to an active Farm,
+an active Plot belonging to it, an active Crop, and a non-cancelled Agricultural
+Season belonging to the linked Farmer. Names, Farm, Plot, Crop and Season remain
+fixed in portal edits. Existing controller validation still applies; refresh
+before saving if another user has modified the cycle.
 Operations lists accessible Agricultural Activities and Farm Worker Assignments
 for the linked Farmer. For eligible Daily workers, completed tasks can be
 reviewed and approved by date through the existing attendance workflow.
