@@ -28,7 +28,6 @@
    "label": "Assigment"
   },
   {
-   "fetch_from": "crop_cycle.farmer",
    "fieldname": "farmer",
    "fieldtype": "Link",
    "label": "Farmer",
@@ -41,7 +40,6 @@
    "options": "Farm Worker"
   },
   {
-   "fetch_from": "crop_cycle.farm",
    "fieldname": "farm",
    "fieldtype": "Link",
    "label": "Farm",
@@ -52,7 +50,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "fetch_from": "crop_cycle.plot",
    "fieldname": "plot",
    "fieldtype": "Link",
    "label": "Plot",

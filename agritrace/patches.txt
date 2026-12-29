@@ -5,4 +5,5 @@
 [post_model_sync]
 agritrace.patches.remove_harvest_record_autoname_override
 agritrace.patches.remove_harvest_reference_field_overrides
+agritrace.patches.remove_assignment_fetch_from_overrides
 # Patches added in this section will be executed after doctypes are migrated

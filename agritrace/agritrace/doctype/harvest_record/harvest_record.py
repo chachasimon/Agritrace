@@ -199,7 +199,7 @@ class HarvestRecord(Document):
     # HARVEST TO ERPNext STOCK ENTRY INTEGRATION
     # ==================================================
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def create_stock_entry(self):
 
         self.check_permission("write")

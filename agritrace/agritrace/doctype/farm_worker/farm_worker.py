@@ -39,7 +39,7 @@ class FarmWorker(Document):
             )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def generate_monthly_salary_invoice(worker_name, salary_month):
     frappe.throw(
         "Fixed-wage Farm Workers must be paid through HRMS payroll, "

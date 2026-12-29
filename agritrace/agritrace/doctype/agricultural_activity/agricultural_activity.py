@@ -447,7 +447,7 @@ class AgriculturalActivity(Document):
         if self.activity_input:
             self._create_stock_entry()
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def create_stock_entry(self):
         """Keep the existing manual button available for Draft Activities."""
 

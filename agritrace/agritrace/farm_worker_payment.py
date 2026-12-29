@@ -304,7 +304,7 @@ def get_task_invoice_details(assignment_name):
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def generate_task_purchase_invoice(assignment_name, task_row_names):
     """Create one draft Purchase Invoice for selected completed task rows."""
 
@@ -761,7 +761,7 @@ def validate_worker_payment_journal_entry(doc, method=None):
                 f"{max(wages - already_paid, 0)}."
             )
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_worker_payment(
     assignment_name,
     allocations,
@@ -980,7 +980,7 @@ def create_worker_payment(
         "status": "Submitted"
     }
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_worker_payment(
     assignment_name,
     allocations,
