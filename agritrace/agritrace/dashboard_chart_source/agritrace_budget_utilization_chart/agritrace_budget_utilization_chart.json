@@ -1,0 +1,7 @@
+{
+ "doctype": "Dashboard Chart Source",
+ "module": "AgriTrace",
+ "name": "AgriTrace Budget Utilization Chart",
+ "source_name": "AgriTrace Budget Utilization Chart",
+ "timeseries": 0
+}

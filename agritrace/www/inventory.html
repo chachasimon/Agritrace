@@ -1,0 +1,120 @@
+{% extends "templates/web.html" %}
+
+{% block head_include %}
+    {{ super() }}
+    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261228-portal">
+{% endblock %}
+
+{% block body_include %}
+    {{ super() }}
+    <script src="/assets/agritrace/js/agritrace.js"></script>
+    <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
+{% endblock %}
+
+{% block page_content %}
+{% include "templates/includes/site_header.html" %}
+<div class="dashboard-page dashboard-page--inventory">
+    <div class="container dashboard-wrap">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <div>
+                    <strong>AgriTrace</strong>
+                    <small>Farmer portal</small>
+                </div>
+            </div>
+            <nav class="sidebar-nav" aria-label="Farmer portal">
+                <a class="nav-item" href="/farmer-dashboard"><span>🏠</span> Overview</a>
+                <a class="nav-item" href="/my-farms"><span>🌾</span> My farms</a>
+                <a class="nav-item" href="/crop-planning"><span>🧾</span> Crop planning</a>
+                <a class="nav-item" href="/operations"><span>🚜</span> Operations</a>
+                <a class="nav-item" href="/workers"><span>🧑‍🌾</span> Workers</a>
+                <a class="nav-item" href="/financials"><span>💰</span> Financials</a>
+                <a class="nav-item active" aria-current="page" href="/inventory"><span>📦</span> Inventory</a>
+                <a class="nav-item" href="/reports"><span>📊</span> Reports</a>
+            </nav>
+        </aside>
+
+        <main class="dashboard-content">
+            <div class="page-header">
+                <div>
+                    <span class="eyebrow">Stock</span>
+                    <h1 class="dashboard-title">Inventory overview</h1>
+                    <p class="farm-intro">Review accessible warehouses and recorded stock for your farms.</p>
+                </div>
+                <a class="button ghost" href="/farmer-dashboard">Back to dashboard</a>
+            </div>
+
+            <section class="farm-directory" aria-labelledby="stock-directory-title"{% if stock %} data-directory data-directory-singular="stock record" data-directory-plural="stock records"{% endif %}>
+                <div class="farm-directory-heading">
+                    <div>
+                        <h2 id="stock-directory-title">Stock on hand</h2>
+                        {% if can_view_stock %}<p data-directory-count aria-live="polite">{{ stock|length }} stock record{% if stock|length != 1 %}s{% endif %}</p>{% endif %}
+                    </div>
+                    {% if stock %}
+                    <div class="farm-filters" data-directory-controls hidden>
+                        <div>
+                            <label for="stock-search">Search stock</label>
+                            <input id="stock-search" type="search" placeholder="Item or warehouse" autocomplete="off" data-directory-search>
+                        </div>
+                        <div>
+                            <label for="stock-farm">Farm</label>
+                            <select id="stock-farm" data-directory-filter="farm">
+                                <option value="">All farms</option>
+                                {% for farm in stock_farms %}<option value="{{ farm|e }}">{{ farm|e }}</option>{% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+                <p class="operations-note">Quantities are current ERPNext bin balances, not available-to-promise or projected stock. Only existing bins and accessible items are shown; missing records do not mean zero stock.</p>
+                {% if not can_view_stock %}
+                <p class="operations-empty" role="status">Stock quantities are unavailable because your account cannot read stock bins. Contact an administrator about appropriately scoped access.</p>
+                {% elif not warehouses %}
+                <p class="operations-empty">No accessible warehouses are linked to your farm account, so stock cannot be shown. Contact your administrator if you expect a warehouse here.</p>
+                {% elif not stock %}
+                <p class="operations-empty">No accessible stock records were found in your linked warehouses.</p>
+                {% else %}
+                <div class="farm-grid">
+                    {% for row in stock %}
+                    <article class="card farm-card" data-directory-card data-filter-farm="{{ row.farm|e }}">
+                        <div class="farm-card-heading"><span class="farm-card-icon" aria-hidden="true">📦</span></div>
+                        <h3>{{ (row.item_name or row.item_code)|e }}</h3>
+                        <p class="farm-code">Item: {{ row.item_code|e }}</p>
+                        <p class="farm-location">Farm: {{ row.farm|e }}</p>
+                        <p>Warehouse: {{ row.warehouse|e }}</p>
+                        <p>On hand: {% if row.actual_qty is not none %}{{ row.actual_qty|e }}{% else %}Not recorded{% endif %}{% if row.stock_uom %} {{ row.stock_uom|e }}{% else %} (unit not recorded){% endif %}</p>
+                    </article>
+                    {% endfor %}
+                </div>
+                <div class="directory-no-results" data-directory-no-results hidden><p role="status">No stock records match your search and farm filter.</p><button class="button secondary" type="button" data-directory-clear>Clear search and filters</button></div>
+                {% endif %}
+            </section>
+
+            <section class="farm-directory" aria-labelledby="warehouse-title">
+                <div class="farm-directory-heading">
+                    <div>
+                        <h2 id="warehouse-title">Linked warehouses</h2>
+                        <p>{{ warehouses|length }} warehouse{% if warehouses|length != 1 %}s{% endif %}</p>
+                    </div>
+                </div>
+                <p class="operations-note">Only accessible non-group warehouses with matching Farmer and Farm ownership are included.</p>
+                {% if warehouses %}
+                <div class="farm-grid">
+                    {% for warehouse in warehouses %}
+                    <article class="card farm-card">
+                        <div class="farm-card-heading"><span class="farm-card-icon" aria-hidden="true">🏠</span></div>
+                        <h3>{{ warehouse.name|e }}</h3>
+                        <p>Farm: {{ warehouse.custom_farm|e }}</p>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="operations-empty">No accessible, consistently linked farm warehouses were found.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</div>
+{% include "templates/includes/site_footer.html" %}
+{% endblock %}

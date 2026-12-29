@@ -1,0 +1,7 @@
+{
+ "doctype": "Dashboard Chart Source",
+ "module": "AgriTrace",
+ "name": "AgriTrace Harvest Analysis Chart",
+ "source_name": "AgriTrace Harvest Analysis Chart",
+ "timeseries": 0
+}

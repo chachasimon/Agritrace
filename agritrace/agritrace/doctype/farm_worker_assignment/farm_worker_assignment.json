@@ -1,0 +1,122 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "autoname": "hash",
+ "title_field": "worker",
+ "creation": "2026-10-31 13:18:27.327014",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "assigment_section",
+  "farm",
+  "farmer",
+  "worker",
+  "column_break_wfna",
+  "crop_cycle",
+  "plot",
+  "start_date",
+  "end_date",
+  "roles_section",
+  "assigned_roles",
+  "status"
+ ],
+ "fields": [
+  {
+   "fieldname": "assigment_section",
+   "fieldtype": "Section Break",
+   "label": "Assigment"
+  },
+  {
+   "fetch_from": "crop_cycle.farmer",
+   "fieldname": "farmer",
+   "fieldtype": "Link",
+   "label": "Farmer",
+   "options": "Farmer"
+  },
+  {
+   "fieldname": "worker",
+   "fieldtype": "Link",
+   "label": "Worker",
+   "options": "Farm Worker"
+  },
+  {
+   "fetch_from": "crop_cycle.farm",
+   "fieldname": "farm",
+   "fieldtype": "Link",
+   "label": "Farm",
+   "options": "Farm"
+  },
+  {
+   "fieldname": "column_break_wfna",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fetch_from": "crop_cycle.plot",
+   "fieldname": "plot",
+   "fieldtype": "Link",
+   "label": "Plot",
+   "options": "Farm Plot"
+  },
+  {
+   "fieldname": "crop_cycle",
+   "fieldtype": "Link",
+   "label": "Crop Cycle",
+   "options": "Crop Cycle"
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date"
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End Date"
+  },
+  {
+   "fieldname": "roles_section",
+   "fieldtype": "Section Break",
+   "label": "Roles"
+  },
+  {
+   "fieldname": "assigned_roles",
+   "fieldtype": "Data",
+   "label": "Assigned Roles"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nCompleted\nCancelled"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-17 14:46:25.113896",
+ "modified_by": "Administrator",
+ "module": "AgriTrace",
+ "name": "Farm Worker Assignment",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

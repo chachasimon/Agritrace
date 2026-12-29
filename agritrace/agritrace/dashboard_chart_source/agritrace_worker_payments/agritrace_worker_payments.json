@@ -1,0 +1,7 @@
+{
+ "doctype": "Dashboard Chart Source",
+ "module": "AgriTrace",
+ "name": "AgriTrace Worker Payments",
+ "source_name": "AgriTrace Worker Payments",
+ "timeseries": 0
+}

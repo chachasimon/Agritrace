@@ -7,7 +7,7 @@ on:
   pull_request:
 
 concurrency:
-  group: main-agritrace_tz-${{ github.event.number }}
+  group: main-agritrace-${{ github.event.number }}
   cancel-in-progress: true
 
 jobs:
@@ -91,14 +91,14 @@ jobs:
           bench get-app --branch version-16 --skip-assets https://github.com/frappe/erpnext
           bench get-app --branch version-16 --skip-assets https://github.com/frappe/hrms
           bench get-app --branch version-16 --skip-assets https://github.com/frappe/payments
-          ln -s "$GITHUB_WORKSPACE" /home/runner/agritrace_tz
-          bench get-app --soft-link --skip-assets /home/runner/agritrace_tz
+          ln -s "$GITHUB_WORKSPACE" /home/runner/agritrace
+          bench get-app --soft-link --skip-assets /home/runner/agritrace
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app erpnext
           bench --site test_site install-app hrms
           bench --site test_site install-app payments
-          bench --site test_site install-app agritrace_tz
+          bench --site test_site install-app agritrace
           bench build
         env:
           CI: 'Yes'
@@ -107,10 +107,10 @@ jobs:
         working-directory: /home/runner/frappe-bench
         run: |
           bench --site test_site set-config allow_tests true
-          bench --site test_site run-tests --app agritrace_tz
+          bench --site test_site run-tests --app agritrace
         env:
           TYPE: server
 
       - name: Run portal JavaScript tests
-        working-directory: /home/runner/frappe-bench/apps/agritrace_tz
-        run: node --test agritrace_tz/agritrace_tz/test_dashboard.js agritrace_tz/agritrace_tz/test_portal_directory.js
+        working-directory: /home/runner/frappe-bench/apps/agritrace
+        run: node --test agritrace/agritrace/test_dashboard.js agritrace/agritrace/test_portal_directory.js

@@ -1,5 +1,5 @@
 [project]
-name = "agritrace_tz"
+name = "agritrace"
 authors = [
     { name = "aakvatech limited", email = "ngainachacha@gmail.com"}
 ]

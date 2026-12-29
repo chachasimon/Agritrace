@@ -1,0 +1,7 @@
+{
+ "doctype": "Dashboard Chart Source",
+ "module": "AgriTrace",
+ "name": "AgriTrace Attendance Trends",
+ "source_name": "AgriTrace Attendance Trends",
+ "timeseries": 0
+}

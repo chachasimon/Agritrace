@@ -1,4 +1,4 @@
-### Agritrace Tz
+### AgriTrace
 
 agritrace it is the system for farmers management
 
@@ -21,7 +21,7 @@ bench get-app --branch version-16 https://github.com/frappe/hrms
 bench get-app $URL_OF_THIS_REPO --branch main
 bench --site <site> install-app erpnext
 bench --site <site> install-app hrms
-bench --site <site> install-app agritrace_tz
+bench --site <site> install-app agritrace
 ```
 
 ### Farmer portal
@@ -243,7 +243,7 @@ are not replaced by these definitions.
 This app uses `pre-commit` for code formatting and linting. Please [install pre-commit](https://pre-commit.com/#installation) and enable it for this repository:
 
 ```bash
-cd apps/agritrace_tz
+cd apps/agritrace
 pre-commit install
 ```
 
