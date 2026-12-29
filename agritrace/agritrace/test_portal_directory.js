@@ -15,6 +15,7 @@ function createDirectory(singular, plural, records, filterNames) {
         textContent: record.text,
         hidden: false,
         getAttribute: (name) => record[name],
+        querySelector: () => record.searchText ? { textContent: record.searchText } : null,
     }));
     const directory = {
         dataset: { directorySingular: singular, directoryPlural: plural },
@@ -83,6 +84,19 @@ test("My Farms retains status filtering and counts", () => {
     farms.filters[0].value = "";
     farms.filters[0].handlers.change();
     assert.equal(farms.count.textContent, "2 farms");
+});
+
+test("farm search excludes edit form labels and options", () => {
+    const farms = createDirectory("farm", "farms", [
+        { text: "North Active Edit farm Inactive", searchText: "North Active", "data-filter-status": "Active" },
+    ], ["status"]);
+    loadDirectories(farms);
+    farms.search.value = "Inactive";
+    farms.search.handlers.input();
+    assert.equal(farms.cards[0].hidden, true);
+    farms.search.value = "North";
+    farms.search.handlers.input();
+    assert.equal(farms.cards[0].hidden, false);
 });
 
 test("workers combine search, status and payment type filters", () => {

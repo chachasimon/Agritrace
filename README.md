@@ -41,6 +41,10 @@ cached dashboard pages.
 The My Farms page lists Farm records linked to the signed-in Farmer that the
 user is permitted to read. Farm details and filters are available on the page;
 accounts without a linked Farmer cannot access it.
+Users with the corresponding Farm create or write permission can add farms or
+edit their own listed farms from My Farms. Farm ownership is set from the
+linked Farmer account. Farm names are record identifiers and cannot be changed
+in the portal. Refresh the page if a farm was modified by another user.
 Crop Planning similarly lists accessible Crop Cycles linked to that Farmer,
 including recorded planting and harvest dates. Its farm and status filters
 apply to the displayed cycles; it does not calculate yields or milestones.

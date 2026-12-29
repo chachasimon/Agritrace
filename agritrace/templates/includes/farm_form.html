@@ -1,0 +1,40 @@
+<form class="farm-form" data-farm-form{% if farm %} data-farm-name="{{ farm.name|e }}" data-modified="{{ farm.modified|e }}"{% endif %} hidden>
+    {% if not farm %}
+    <label>Farm name <input name="farm_name" type="text" required maxlength="140"></label>
+    {% else %}
+    <p>Farm names are record identifiers and cannot be changed here.</p>
+    {% endif %}
+    <label>Farm code <input name="farm_code" type="text" required maxlength="140" value="{{ (farm.farm_code if farm else '')|e }}"></label>
+    <label>Location <input name="location" type="text" required maxlength="140" value="{{ (farm.location if farm else '')|e }}"></label>
+    <label>District <input name="district" type="text" maxlength="140" value="{{ (farm.district or '' if farm else '')|e }}"></label>
+    <label>Region <input name="region" type="text" maxlength="140" value="{{ (farm.region or '' if farm else '')|e }}"></label>
+    <label>Farm size <input name="total_size" type="number" min="0" step="any" required value="{{ (farm.total_size if farm and farm.total_size is not none else '')|e }}"></label>
+    <label>Area unit
+        <select name="area_unit">
+            <option value="">Not recorded</option>
+            {% for option in ("Acre", "Hectare") %}
+            <option value="{{ option }}" {% if (farm and farm.area_unit == option) or (not farm and option == "Acre") %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Ownership
+        <select name="ownership_type">
+            <option value="">Not recorded</option>
+            {% for option in ("Owned", "Leased", "Family Land", "Other") %}
+            <option value="{{ option }}" {% if farm and farm.ownership_type == option %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Registration date <input name="registration_date" type="date" required value="{{ (farm.registration_date or '' if farm else '')|e }}"></label>
+    <label>Status
+        <select name="status" required>
+            <option value="">Select a status</option>
+            {% for option in ("Active", "Inactive") %}
+            <option value="{{ option }}" {% if (farm and farm.status == option) or (not farm and option == "Active") %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <button class="button secondary" type="submit">{% if farm %}Save changes{% else %}Create farm{% endif %}</button>
+    <p role="status" aria-live="polite"></p>
+</form>
+<noscript>Enable JavaScript to save farm details.</noscript>

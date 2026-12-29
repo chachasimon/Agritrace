@@ -9,7 +9,12 @@ from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.website.page_renderers.template_page import TemplatePage
 from jinja2 import DictLoader, Environment
 
-from agritrace.agritrace.api import get_farmer_dashboard_summary
+from agritrace.agritrace.api import (
+    _farm_values,
+    create_portal_farm,
+    get_farmer_dashboard_summary,
+    update_portal_farm,
+)
 from agritrace.agritrace.farmer_portal import ensure_farmer_portal_access
 
 my_farms_page = import_module("agritrace.www.my_farms")
@@ -62,11 +67,11 @@ class TestFarmerPortalSecurity(UnitTestCase):
             "farmer_name": "Farmer One",
             "page_title": "My Farms",
         }
-        farms = [frappe._dict(farm_name=f"Farm {i}") for i in range(25)]
+        farms = [frappe._dict(name=f"Farm {i}", farm_name=f"Farm {i}") for i in range(25)]
         context = frappe._dict()
         with patch.object(my_farms_page, "get_farmer_portal_context", return_value=portal_context), patch.object(
             my_farms_page.frappe, "get_list", return_value=farms
-        ) as get_list:
+        ) as get_list, patch.object(frappe, "has_permission", return_value=False):
             my_farms_page.get_context(context)
 
         self.assertEqual(context.farms, farms)
@@ -74,6 +79,58 @@ class TestFarmerPortalSecurity(UnitTestCase):
         self.assertEqual(get_list.call_args.args, ("Farm",))
         self.assertEqual(get_list.call_args.kwargs["filters"], {"farmer": "FARM-001"})
         self.assertEqual(get_list.call_args.kwargs["limit_page_length"], 0)
+
+    def test_my_farms_shows_actions_only_with_permissions(self):
+        portal = {
+            "current_user": "farmer@example.com", "current_farmer": "FARM-001",
+            "farmer_name": "Farmer One", "page_title": "My Farms",
+        }
+        farms = [frappe._dict(name="Farm A"), frappe._dict(name="Farm B")]
+        with patch.object(my_farms_page, "get_farmer_portal_context", return_value=portal), patch.object(
+            frappe, "get_list", return_value=farms
+        ), patch.object(
+            frappe, "has_permission", side_effect=[True, True, False]
+        ):
+            context = frappe._dict()
+            my_farms_page.get_context(context)
+        self.assertTrue(context.can_create_farm)
+        self.assertTrue(farms[0].can_edit)
+        self.assertFalse(farms[1].can_edit)
+
+    def test_farm_form_escapes_values_and_does_not_allow_renaming(self):
+        root = Path(__file__).parents[1]
+        env = Environment(loader=DictLoader({
+            "my-farms.html": (root / "www/my-farms.html").read_text(),
+            "templates/includes/farm_form.html": (root / "templates/includes/farm_form.html").read_text(),
+            "templates/web.html": "{% block head_include %}{% endblock %}{% block body_include %}{% endblock %}{% block page_content %}{% endblock %}",
+            "templates/includes/site_header.html": "",
+            "templates/includes/site_footer.html": "",
+        }))
+        farm = frappe._dict(
+            name='Farm "A"', farm_name="<Farm>", farm_code='A" onclick="bad',
+            location="North", district="", region="", total_size=1, area_unit="Acre",
+            ownership_type="", registration_date="2026-01-01", status="Active",
+            modified="2026-01-01 10:00:00", can_edit=True,
+        )
+        html = env.get_template("my-farms.html").render(farms=[farm], can_create_farm=True)
+        self.assertIn("Farm &#34;A&#34;", html)
+        self.assertIn("&lt;Farm&gt;", html)
+        self.assertIn("A&#34; onclick=&#34;bad", html)
+        self.assertEqual(html.count('name="farm_name"'), 1)
+        farm.can_edit = False
+        read_only = env.get_template("my-farms.html").render(farms=[farm], can_create_farm=False)
+        self.assertNotIn("data-farm-form", read_only)
+
+    def test_farm_size_must_be_finite_and_positive(self):
+        values = {
+            "farm_name": "Farm", "farm_code": "F1", "location": "North",
+            "district": "", "region": "", "total_size": "2.5", "area_unit": "Acre",
+            "ownership_type": "", "registration_date": "2026-01-01", "status": "Active",
+        }
+        self.assertEqual(_farm_values(values, create=True)["total_size"], 2.5)
+        for size in ("", "0", "-1", "NaN", "Infinity", "1e9999", "1e-9999", "text"):
+            with self.subTest(size=size), self.assertRaises(frappe.ValidationError):
+                _farm_values({**values, "total_size": size}, create=True)
 
     def test_my_farms_controller_is_discoverable(self):
         page = TemplatePage("my-farms")
@@ -402,7 +459,7 @@ class TestFarmerPortalSecurity(UnitTestCase):
         self.assertFalse(groups[("Farm B", "Cycle A", "kg")]["complete"])
         self.assertEqual(context.no_cache, 1)
         date_fields = ["planting_date", "harvest_date", "income_date", "expense_date"]
-        for call, date_field in zip(get_list.call_args_list, date_fields):
+        for call, date_field in zip(get_list.call_args_list, date_fields, strict=True):
             filters = call.kwargs["filters"]
             self.assertIn(["farmer", "=", "FARM-001"], filters)
             self.assertIn([date_field, ">=", date(2026, 1, 1)], filters)
@@ -708,3 +765,81 @@ class TestWorkersPortalIntegration(IntegrationTestCase):
                 workers_page.get_context(frappe._dict())
         finally:
             frappe.set_user("Administrator")
+
+
+class TestFarmPortalIntegration(IntegrationTestCase):
+    def test_create_edit_ownership_permissions_and_stale_changes(self):
+        from frappe.permissions import add_permission
+
+        suffix = frappe.generate_hash(length=8)
+        role = f"Farm Portal Test {suffix}"
+        frappe.get_doc({"doctype": "Role", "role_name": role}).insert(ignore_permissions=True)
+        permission = add_permission("Farm", role, ptype="read")
+        frappe.db.set_value("Custom DocPerm", permission, {"create": 1, "write": 1})
+        reader_role = f"Farm Portal Reader {suffix}"
+        frappe.get_doc({"doctype": "Role", "role_name": reader_role}).insert(ignore_permissions=True)
+        add_permission("Farm", reader_role, ptype="read")
+        frappe.clear_cache(doctype="Farm")
+
+        def make_farmer(index, assigned_role):
+            frappe.set_user("Administrator")
+            user = frappe.get_doc({
+                "doctype": "User", "email": f"farm-portal-{suffix}-{index}@example.com",
+                "first_name": f"Farm Portal {index}", "send_welcome_email": 0,
+                "roles": [{"role": "Farmer"}, {"role": assigned_role}],
+            }).insert(ignore_permissions=True).name
+            frappe.set_user(user)
+            farmer = frappe.get_doc({
+                "doctype": "Farmer", "farmer_name": f"Farm Portal Farmer {suffix} {index}",
+                "user_account": user, "phone_number": "0000000000",
+                "registration_date": "2026-01-01", "status": "Active",
+            }).insert(ignore_permissions=True).name
+            return user, farmer
+
+        try:
+            user_one, farmer_one = make_farmer(1, role)
+            user_two, _farmer_two = make_farmer(2, role)
+            reader, reader_farmer = make_farmer(3, reader_role)
+            frappe.set_user(user_one)
+            values = {
+                "farm_name": f"Portal Farm {suffix}", "farm_code": f"FP-{suffix}",
+                "location": "North", "district": "", "region": "", "total_size": "2",
+                "area_unit": "Acre", "ownership_type": "", "registration_date": "2026-01-01",
+                "status": "Active",
+            }
+            with self.assertRaises(frappe.ValidationError):
+                create_portal_farm({**values, "farmer": "other"})
+            with self.assertRaises(frappe.ValidationError):
+                create_portal_farm({**values, "total_size": "0"})
+            result = create_portal_farm(values)
+            doc = frappe.get_doc("Farm", result["name"])
+            self.assertEqual(doc.farmer, farmer_one)
+            original_modified = str(doc.modified)
+            edits = {key: value for key, value in values.items() if key != "farm_name"}
+            edits["location"] = "South"
+            update_portal_farm(doc.name, original_modified, edits)
+            self.assertEqual(frappe.db.get_value("Farm", doc.name, "location"), "South")
+            with self.assertRaises(frappe.ValidationError):
+                update_portal_farm(doc.name, original_modified, edits)
+            with self.assertRaises(frappe.ValidationError):
+                update_portal_farm(doc.name, str(frappe.get_doc("Farm", doc.name).modified), {
+                    **edits, "farm_name": "Renamed",
+                })
+            frappe.set_user(user_two)
+            with self.assertRaises(frappe.PermissionError):
+                update_portal_farm(doc.name, original_modified, edits)
+            frappe.set_user("Administrator")
+            reader_farm = frappe.get_doc({
+                "doctype": "Farm", **values, "farm_name": f"Reader Farm {suffix}",
+                "farm_code": f"FR-{suffix}", "farmer": reader_farmer, "total_size": 2,
+            }).insert()
+            frappe.set_user(reader)
+            read_only = frappe._dict(read=1, write=0, create=0, if_owner={}, has_if_owner_enabled=0)
+            with patch("frappe.permissions.get_role_permissions", return_value=read_only):
+                with self.assertRaises(frappe.PermissionError):
+                    create_portal_farm({**values, "farm_name": f"Denied Farm {suffix}"})
+                with self.assertRaises(frappe.PermissionError):
+                    update_portal_farm(reader_farm.name, str(reader_farm.modified), edits)
+        finally:
+            frappe.set_user("Administrator")
+            frappe.clear_cache(doctype="Farm")

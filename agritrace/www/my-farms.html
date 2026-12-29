@@ -2,13 +2,14 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261228-portal">
+    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261229-farm-form">
 {% endblock %}
 
 {% block body_include %}
     {{ super() }}
     <script src="/assets/agritrace/js/agritrace.js"></script>
-    <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
+    <script src="/assets/agritrace/js/directory-filters.js?v=20261229-farm-form"></script>
+    <script src="/assets/agritrace/js/farm-form.js?v=20261229"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -45,6 +46,16 @@
                 <a class="button ghost" href="/farmer-dashboard">Back to dashboard</a>
             </div>
 
+            {% if can_create_farm %}
+            <section class="farm-directory farm-create">
+                <details>
+                    <summary>Add a farm</summary>
+                    {% set farm = none %}
+                    {% include "templates/includes/farm_form.html" %}
+                </details>
+            </section>
+            {% endif %}
+
             {% if farms %}
             <section class="farm-directory" aria-labelledby="farm-directory-title" data-directory data-directory-singular="farm" data-directory-plural="farms">
                 <div class="farm-directory-heading">
@@ -71,6 +82,7 @@
                 <div class="farm-grid">
                     {% for farm in farms %}
                     <article class="card farm-card" data-directory-card data-filter-status="{{ (farm.status or '')|e }}">
+                        <div data-directory-search-content>
                         <div class="farm-card-heading">
                             <span class="farm-card-icon" aria-hidden="true">🌾</span>
                             <span class="farm-status">{{ (farm.status or "Status not recorded")|e }}</span>
@@ -91,6 +103,13 @@
                                 <div><dt>Registered</dt><dd>{{ (farm.registration_date or "Not recorded")|e }}</dd></div>
                             </dl>
                         </details>
+                        </div>
+                        {% if farm.can_edit %}
+                        <details class="farm-details">
+                            <summary>Edit farm</summary>
+                            {% include "templates/includes/farm_form.html" %}
+                        </details>
+                        {% endif %}
                     </article>
                     {% endfor %}
                 </div>

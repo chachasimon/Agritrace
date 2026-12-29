@@ -12,7 +12,8 @@ frappe.ready(() => {
       const query = search.value.trim().toLocaleLowerCase();
       let visible = 0;
       cards.forEach((card) => {
-        const matchesSearch = card.textContent.toLocaleLowerCase().includes(query);
+        const searchContent = card.querySelector('[data-directory-search-content]') || card;
+        const matchesSearch = searchContent.textContent.toLocaleLowerCase().includes(query);
         const matchesFilters = filters.every((filter) =>
           !filter.value || card.getAttribute(`data-filter-${filter.dataset.directoryFilter}`) === filter.value
         );

@@ -1,8 +1,67 @@
+from decimal import Decimal, InvalidOperation
+from math import isfinite
+
 import frappe
 from frappe import _
 from frappe.utils import getdate, nowdate
 
 from agritrace.agritrace.permission import get_linked_farmer, is_privileged_user
+
+FARM_EDIT_FIELDS = {
+    "farm_code", "location", "district", "region", "total_size",
+    "area_unit", "ownership_type", "registration_date", "status",
+}
+
+
+def _farm_values(values, create=False):
+    if isinstance(values, str):
+        values = frappe.parse_json(values)
+    if not isinstance(values, dict):
+        frappe.throw(_("Invalid farm details."))
+    allowed = FARM_EDIT_FIELDS | ({"farm_name"} if create else set())
+    if set(values) != allowed or any(not isinstance(value, str) for value in values.values()):
+        frappe.throw(_("Invalid farm details."))
+    values = {key: value.strip() for key, value in values.items()}
+    if any(not values[field] for field in ("farm_code", "location", "registration_date", "status")):
+        frappe.throw(_("Farm code, location, registration date and status are required."))
+    if create and not values["farm_name"]:
+        frappe.throw(_("Farm name is required."))
+    try:
+        size = Decimal(values["total_size"])
+    except InvalidOperation:
+        frappe.throw(_("Farm size must be a positive number."))
+    if not size.is_finite() or size <= 0 or not isfinite(float(size)) or float(size) == 0:
+        frappe.throw(_("Farm size must be a positive number."))
+    values["total_size"] = float(size)
+    return values
+
+
+@frappe.whitelist(methods=["POST"])
+def create_portal_farm(values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not frappe.has_permission("Farm", "create"):
+        frappe.throw(_("You do not have permission to create farms."), frappe.PermissionError)
+    doc = frappe.new_doc("Farm")
+    doc.update(_farm_values(values, create=True))
+    doc.farmer = farmer
+    doc.insert()
+    return {"name": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_portal_farm(name, modified, values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not isinstance(name, str) or not name or not isinstance(modified, str) or not modified:
+        frappe.throw(_("Invalid farm details."))
+    doc = frappe.get_doc("Farm", name)
+    if doc.farmer != farmer:
+        frappe.throw(_("You cannot edit this farm."), frappe.PermissionError)
+    doc.check_permission("write")
+    if str(doc.modified) != modified:
+        frappe.throw(_("This farm has changed. Refresh the page before editing it again."))
+    doc.update(_farm_values(values))
+    doc.save()
+    return {"name": doc.name}
 
 
 def _resolve_farmer_for_portal(user):
