@@ -125,6 +125,19 @@ test("activity search excludes draft edit form fields", () => {
     assert.equal(activities.cards[0].hidden, false);
 });
 
+test("assignment search includes work details but excludes edit form fields", () => {
+    const assignments = createDirectory("assignment", "assignments", [
+        { text: "Worker A Weeding Cancelled", searchText: "Worker A Weeding", "data-filter-status": "Active" },
+    ], ["status"]);
+    loadDirectories(assignments);
+    assignments.search.value = "Weeding";
+    assignments.search.handlers.input();
+    assert.equal(assignments.cards[0].hidden, false);
+    assignments.search.value = "Cancelled";
+    assignments.search.handlers.input();
+    assert.equal(assignments.cards[0].hidden, true);
+});
+
 test("workers combine search, status and payment type filters", () => {
     const workers = createDirectory("worker", "workers", [
         { text: "Amina Daily", "data-filter-status": "Active", "data-filter-payment": "Daily" },

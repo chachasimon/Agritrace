@@ -63,6 +63,12 @@ drafts with workers, inputs or linked Stock Entries are read-only in the portal;
 manage workers, inputs and submission in Desk. Activity status is distinct from
 document submission. For eligible Daily workers, completed tasks can be
 reviewed and approved by date through the existing attendance workflow.
+Users with assignment create or write permission can create assignments for
+accessible active Farms and active workers, except retired Per Task workers.
+Optional Plot and Crop Cycle selections require read access and must match the
+Farm and each other. Worker, Farm, Plot and Crop Cycle stay fixed in portal
+edits; assignments with tasks or linked payment records are read-only. Creating
+or editing an assignment does not create tasks, attendance or payroll payments.
 Assignments alone do not establish attendance or payroll payment.
 Workers lists readable Farm Worker records belonging to the linked Farmer,
 including workers without assignments. Search and filters apply to the displayed

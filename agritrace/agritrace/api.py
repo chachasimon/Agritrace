@@ -24,6 +24,100 @@ CROP_CYCLE_CREATE_FIELDS = {
 ACTIVITY_EDIT_FIELDS = {"activity_title", "activity_date", "select_lplq", "note"}
 ACTIVITY_CREATE_FIELDS = {"crop_cycle", "activity_type"}
 
+ASSIGNMENT_EDIT_FIELDS = {"start_date", "end_date", "assigned_roles", "status"}
+ASSIGNMENT_CREATE_FIELDS = {"worker", "farm", "plot", "crop_cycle"}
+
+
+def _assignment_values(values, create=False):
+    if isinstance(values, str):
+        values = frappe.parse_json(values)
+    if not isinstance(values, dict):
+        frappe.throw(_("Invalid assignment details."))
+    allowed = ASSIGNMENT_EDIT_FIELDS | (ASSIGNMENT_CREATE_FIELDS if create else set())
+    if set(values) != allowed or any(not isinstance(value, str) for value in values.values()):
+        frappe.throw(_("Invalid assignment details."))
+    values = {key: value.strip() for key, value in values.items()}
+    required = {"start_date", "status"} | ({"worker", "farm"} if create else set())
+    if any(not values[field] for field in required):
+        frappe.throw(_("Complete all required assignment fields."))
+    if values["status"] not in {"Active", "Completed", "Cancelled"}:
+        frappe.throw(_("Select a valid assignment status."))
+    for field in ("start_date", "end_date"):
+        if values[field]:
+            try:
+                values[field] = date.fromisoformat(values[field]).isoformat()
+            except ValueError:
+                frappe.throw(_("Enter valid assignment dates."))
+        else:
+            values[field] = None
+    if create:
+        for field in ("plot", "crop_cycle"):
+            values[field] = values[field] or None
+    return values
+
+
+def is_task_free_portal_assignment(doc, for_update=False):
+    if doc.docstatus != 0 or doc.get("custom_farm_worker_task"):
+        return False
+    return not any(
+        frappe.db.get_value(doctype, {field: doc.name}, "name", for_update=True)
+        if for_update else frappe.db.exists(doctype, {field: doc.name})
+        for doctype, field in (
+            ("Purchase Invoice", "custom_farm_worker_assignment"),
+            ("Purchase Invoice Item", "custom_farm_worker_assignment"),
+            ("Farm Worker Payment Allocation", "farm_worker_assignment"),
+        )
+    )
+
+
+@frappe.whitelist(methods=["POST"])
+def create_portal_assignment(values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not frappe.has_permission("Farm Worker Assignment", "create"):
+        frappe.throw(_("You do not have permission to create assignments."), frappe.PermissionError)
+    values = _assignment_values(values, create=True)
+    worker = frappe.get_doc("Farm Worker", values["worker"])
+    farm = frappe.get_doc("Farm", values["farm"])
+    worker.check_permission("read")
+    farm.check_permission("read")
+    if worker.farmer != farmer or farm.farmer != farmer:
+        frappe.throw(_("You cannot use the selected worker or farm."), frappe.PermissionError)
+    if worker.payment_type == "Per Task":
+        frappe.throw(_("Per Task is retired for new assignments."))
+    if values["plot"]:
+        plot = frappe.get_doc("Farm Plot", values["plot"])
+        plot.check_permission("read")
+        if plot.farm != farm.name or (plot.farmer and plot.farmer != farmer):
+            frappe.throw(_("You cannot use the selected plot."), frappe.PermissionError)
+    if values["crop_cycle"]:
+        cycle = frappe.get_doc("Crop Cycle", values["crop_cycle"])
+        cycle.check_permission("read")
+        if cycle.farmer != farmer or cycle.farm != farm.name or (values["plot"] and cycle.plot != values["plot"]):
+            frappe.throw(_("You cannot use the selected crop cycle."), frappe.PermissionError)
+    doc = frappe.new_doc("Farm Worker Assignment")
+    doc.update(values)
+    doc.farmer = farmer
+    doc.insert()
+    return {"name": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_portal_assignment(name, modified, values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not isinstance(name, str) or not name or not isinstance(modified, str) or not modified:
+        frappe.throw(_("Invalid assignment details."))
+    doc = frappe.get_doc("Farm Worker Assignment", name, for_update=True)
+    if doc.farmer != farmer:
+        frappe.throw(_("You cannot edit this assignment."), frappe.PermissionError)
+    doc.check_permission("write")
+    if str(doc.modified) != modified:
+        frappe.throw(_("This assignment has changed. Refresh the page before editing it again."))
+    if not is_task_free_portal_assignment(doc, for_update=True):
+        frappe.throw(_("Only current assignments without tasks or linked payment records can be edited here."))
+    doc.update(_assignment_values(values))
+    doc.save()
+    return {"name": doc.name}
+
 
 def _activity_values(values, create=False):
     if isinstance(values, str):

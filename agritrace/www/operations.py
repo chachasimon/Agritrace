@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import getdate, nowdate
 
-from agritrace.agritrace.api import is_basic_portal_activity
+from agritrace.agritrace.api import is_basic_portal_activity, is_task_free_portal_assignment
 from agritrace.agritrace.farmer_portal import get_farmer_portal_context
 
 
@@ -35,13 +35,64 @@ def get_context(context):
         filters=assignment_filters,
         fields=[
             "name", "worker", "farm", "plot", "crop_cycle", "start_date", "end_date",
-            "assigned_roles", "status",
+            "assigned_roles", "status", "modified",
         ],
         order_by="start_date desc, name asc",
         limit_page_length=0,
     )
     context.activity_farms = sorted({row.farm for row in context.activities if row.farm})
     context.assignment_farms = sorted({row.farm for row in context.assignments if row.farm})
+    for assignment in context.assignments:
+        assignment.can_edit = (
+            frappe.has_permission("Farm Worker Assignment", "write", doc=assignment.name)
+            and is_task_free_portal_assignment(frappe.get_doc("Farm Worker Assignment", assignment.name))
+        )
+    context.can_create_assignment = frappe.has_permission("Farm Worker Assignment", "create")
+    context.assignment_missing_access = []
+    context.assignment_missing_choices = []
+    context.can_select_assignment_plots = False
+    context.can_select_assignment_cycles = False
+    if context.can_create_assignment:
+        context.assignment_missing_access = [
+            doctype for doctype in ("Farm", "Farm Worker") if not frappe.has_permission(doctype, "read")
+        ]
+        if not context.assignment_missing_access:
+            context.available_assignment_farms = frappe.get_list(
+                "Farm", filters={"farmer": context.current_farmer, "status": "Active"},
+                fields=["name"], order_by="name asc", limit_page_length=0,
+            )
+            workers = frappe.get_list(
+                "Farm Worker", filters={"farmer": context.current_farmer, "status": "Active"},
+                fields=["name", "worker_name", "payment_type"], order_by="worker_name asc", limit_page_length=0,
+            )
+            context.available_assignment_workers = [worker for worker in workers if worker.payment_type != "Per Task"]
+            context.assignment_missing_choices = [
+                label for label, choices in (
+                    ("active Farm", context.available_assignment_farms),
+                    ("active non-Per-Task worker", context.available_assignment_workers),
+                ) if not choices
+            ]
+            farm_names = [farm.name for farm in context.available_assignment_farms]
+            context.can_select_assignment_plots = frappe.has_permission("Farm Plot", "read")
+            context.can_select_assignment_cycles = (
+                context.can_select_assignment_plots and frappe.has_permission("Crop Cycle", "read")
+            )
+            plots = frappe.get_list(
+                "Farm Plot", filters={"farm": ["in", farm_names], "status": "Active"},
+                fields=["name", "farm", "farmer"], order_by="name asc", limit_page_length=0,
+            ) if farm_names and context.can_select_assignment_plots else []
+            context.available_assignment_plots = [
+                plot for plot in plots if not plot.farmer or plot.farmer == context.current_farmer
+            ]
+            plot_farms = {plot.name: plot.farm for plot in context.available_assignment_plots}
+            cycles = frappe.get_list(
+                "Crop Cycle",
+                filters={"farmer": context.current_farmer, "farm": ["in", farm_names], "status": ["!=", "Cancelled"]},
+                fields=["name", "farm", "plot"], order_by="name asc", limit_page_length=0,
+            ) if farm_names and context.can_select_assignment_cycles else []
+            context.available_assignment_cycles = [
+                cycle for cycle in cycles if plot_farms.get(cycle.plot) == cycle.farm
+            ]
     for activity in context.activities:
         activity.can_edit = (
             activity.docstatus == 0

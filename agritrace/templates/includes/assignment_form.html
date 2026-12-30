@@ -1,0 +1,49 @@
+<form class="farm-form" data-assignment-form{% if assignment %} data-assignment-name="{{ assignment.name|e }}" data-modified="{{ assignment.modified|e }}"{% endif %} hidden>
+    {% if not assignment %}
+    <label>Worker
+        <select name="worker" required>
+            <option value="">Select a worker</option>
+            {% for worker in available_assignment_workers %}
+            <option value="{{ worker.name|e }}" {% if assignment_worker_filter == worker.name %}selected{% endif %}>{{ (worker.worker_name or worker.name)|e }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Farm
+        <select name="farm" data-assignment-farm required>
+            <option value="">Select a farm</option>
+            {% for farm in available_assignment_farms %}<option value="{{ farm.name|e }}">{{ farm.name|e }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Plot (optional)
+        <select name="plot" data-assignment-plot>
+            <option value="">No plot</option>
+            {% for plot in available_assignment_plots %}<option value="{{ plot.name|e }}" data-farm="{{ plot.farm|e }}">{{ plot.name|e }}</option>{% endfor %}
+        </select>
+    </label>
+    {% if not can_select_assignment_plots %}<p>Plot choices are unavailable without Farm Plot read access.</p>{% endif %}
+    <label>Crop cycle (optional)
+        <select name="crop_cycle" data-assignment-cycle>
+            <option value="">No crop cycle</option>
+            {% for cycle in available_assignment_cycles %}<option value="{{ cycle.name|e }}" data-farm="{{ cycle.farm|e }}" data-plot="{{ cycle.plot|e }}">{{ cycle.name|e }}</option>{% endfor %}
+        </select>
+    </label>
+    {% if not can_select_assignment_cycles %}<p>Crop cycle choices require Farm Plot and Crop Cycle read access.</p>{% endif %}
+    <p data-assignment-choice-message aria-live="polite"></p>
+    {% else %}
+    <p>The worker, farm, plot and crop cycle cannot be changed here.</p>
+    {% endif %}
+    <label>Start date <input name="start_date" type="date" required value="{{ (assignment.start_date or '' if assignment else '')|e }}"></label>
+    <label>End date (optional) <input name="end_date" type="date" value="{{ (assignment.end_date or '' if assignment else '')|e }}"></label>
+    <label>Assigned roles <input name="assigned_roles" type="text" maxlength="140" value="{{ (assignment.assigned_roles or '' if assignment else '')|e }}"></label>
+    <label>Status
+        <select name="status" required>
+            <option value="">Select a status</option>
+            {% for option in ("Active", "Completed", "Cancelled") %}
+            <option value="{{ option }}" {% if (assignment and assignment.status == option) or (not assignment and option == "Active") %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <button class="button secondary" type="submit">{% if assignment %}Save changes{% else %}Create assignment{% endif %}</button>
+    <p role="status" aria-live="polite"></p>
+</form>
+<noscript>Enable JavaScript to save assignment details.</noscript>

@@ -10,7 +10,7 @@
     <script src="/assets/agritrace/js/agritrace.js"></script>
     <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
     <script src="/assets/agritrace/js/operations.js?v=20261223"></script>
-    <script src="/assets/agritrace/js/farm-form.js?v=20261230-activities"></script>
+    <script src="/assets/agritrace/js/farm-form.js?v=20261230-assignment-v2"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -172,6 +172,24 @@
                 <p class="operations-note">Showing assignments for the selected worker. <a href="/operations#assignment-directory-title">View all assignments</a></p>
                 {% endif %}
                 <p class="operations-note">Assignments do not by themselves establish attendance or payroll payment.</p>
+                <p class="operations-note">Assignments with recorded tasks or linked payment records cannot be edited here.</p>
+                {% if can_create_assignment %}
+                <div class="farm-create portal-create">
+                    {% if assignment_missing_access %}
+                    <p class="portal-create-notice">Creating an assignment requires read access to: {{ assignment_missing_access|join(", ")|e }}. Contact your administrator.</p>
+                    {% elif assignment_missing_choices %}
+                    <p class="portal-create-notice">Creating an assignment requires an accessible {{ assignment_missing_choices|join(", ")|e }}. Per Task is retired for new assignments.</p>
+                    {% else %}
+                    <details>
+                        <summary>Create worker assignment</summary>
+                        <div class="portal-create-panel">
+                            {% set assignment = none %}
+                            {% include "templates/includes/assignment_form.html" %}
+                        </div>
+                    </details>
+                    {% endif %}
+                </div>
+                {% endif %}
                 {% if not daily_approval_available %}
                 <p class="operations-note">Daily work approval is available to linked Farmers with the required worker and assignment permissions.</p>
                 {% endif %}
@@ -179,6 +197,7 @@
                 <div class="farm-grid">
                     {% for assignment in assignments %}
                     <article class="card farm-card" data-directory-card data-filter-farm="{{ (assignment.farm or '')|e }}" data-filter-status="{{ (assignment.status or '')|e }}">
+                        <div data-directory-search-content>
                         <div class="farm-card-heading">
                             <span class="farm-card-icon" aria-hidden="true">🧑‍🌾</span>
                             <span class="farm-status">{{ (assignment.status or "Status not recorded")|e }}</span>
@@ -207,6 +226,13 @@
                             <noscript>Enable JavaScript to approve completed work.</noscript>
                         </div>
                         {% endfor %}
+                        </div>
+                        {% if assignment.can_edit %}
+                        <details class="farm-details">
+                            <summary>Edit assignment</summary>
+                            {% include "templates/includes/assignment_form.html" %}
+                        </details>
+                        {% endif %}
                     </article>
                     {% endfor %}
                 </div>

@@ -1,9 +1,11 @@
 frappe.ready(() => {
-  document.querySelectorAll('[data-farm-form], [data-cycle-form], [data-activity-form]').forEach((form) => {
+  document.querySelectorAll('[data-farm-form], [data-cycle-form], [data-activity-form], [data-assignment-form]').forEach((form) => {
     const isCycle = form.hasAttribute('data-cycle-form');
     const isActivity = form.hasAttribute('data-activity-form');
-    const label = isActivity ? 'activity' : isCycle ? 'crop cycle' : 'farm';
-    const recordName = isActivity ? form.dataset.activityName : isCycle ? form.dataset.cycleName : form.dataset.farmName;
+    const isAssignment = form.hasAttribute('data-assignment-form');
+    const label = isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop cycle' : 'farm';
+    const recordName = isAssignment ? form.dataset.assignmentName : isActivity ? form.dataset.activityName
+      : isCycle ? form.dataset.cycleName : form.dataset.farmName;
     const farm = form.querySelector('[data-cycle-farm]');
     const plot = form.querySelector('[data-cycle-plot]');
     if (farm && plot) {
@@ -23,6 +25,40 @@ frappe.ready(() => {
       farm.addEventListener('change', filterPlots);
       filterPlots();
     }
+    const assignmentFarm = form.querySelector('[data-assignment-farm]');
+    const assignmentPlot = form.querySelector('[data-assignment-plot]');
+    const assignmentCycle = form.querySelector('[data-assignment-cycle]');
+    if (assignmentFarm && assignmentPlot && assignmentCycle) {
+      const choiceMessage = form.querySelector('[data-assignment-choice-message]');
+      const filterChoices = () => {
+        let plotCount = 0;
+        let cycleCount = 0;
+        Array.from(assignmentPlot.options).forEach((option) => {
+          if (!option.value) return;
+          const matches = Boolean(assignmentFarm.value) && option.dataset.farm === assignmentFarm.value;
+          option.hidden = !matches;
+          option.disabled = !matches;
+          if (matches) plotCount += 1;
+        });
+        if (assignmentPlot.selectedOptions[0] && assignmentPlot.selectedOptions[0].disabled) assignmentPlot.value = '';
+        Array.from(assignmentCycle.options).forEach((option) => {
+          if (!option.value) return;
+          const matches = Boolean(assignmentFarm.value) && option.dataset.farm === assignmentFarm.value
+            && (!assignmentPlot.value || option.dataset.plot === assignmentPlot.value);
+          option.hidden = !matches;
+          option.disabled = !matches;
+          if (matches) cycleCount += 1;
+        });
+        if (assignmentCycle.selectedOptions[0] && assignmentCycle.selectedOptions[0].disabled) assignmentCycle.value = '';
+        const missing = [];
+        if (assignmentFarm.value && !plotCount) missing.push('plots');
+        if (assignmentFarm.value && !cycleCount) missing.push('crop cycles');
+        choiceMessage.textContent = missing.length ? `No accessible ${missing.join(' or ')} for this selection.` : '';
+      };
+      assignmentFarm.addEventListener('change', filterChoices);
+      assignmentPlot.addEventListener('change', filterChoices);
+      filterChoices();
+    }
     form.hidden = false;
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -33,7 +69,7 @@ frappe.ready(() => {
       button.disabled = true;
       message.textContent = `Saving ${label}...`;
       frappe.call({
-        method: `agritrace.agritrace.api.${isEdit ? 'update' : 'create'}_portal_${isActivity ? 'activity' : isCycle ? 'crop_cycle' : 'farm'}`,
+        method: `agritrace.agritrace.api.${isEdit ? 'update' : 'create'}_portal_${isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop_cycle' : 'farm'}`,
         type: 'POST',
         args: {
           ...(isEdit ? { name: recordName, modified: form.dataset.modified } : {}),

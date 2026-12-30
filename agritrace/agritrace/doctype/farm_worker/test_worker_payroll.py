@@ -3,20 +3,20 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import UnitTestCase
 
-from agritrace.agritrace.doctype.farm_worker_assignment.farm_worker_assignment import (
-    FarmWorkerAssignment,
-)
 from agritrace.agritrace.doctype.farm_worker.farm_worker import (
     generate_monthly_salary_invoice,
+)
+from agritrace.agritrace.doctype.farm_worker_assignment.farm_worker_assignment import (
+    FarmWorkerAssignment,
 )
 from agritrace.agritrace.worker_payroll import (
     PER_TASK_RETIREMENT_DATE,
     set_fixed_worker_salary_slip_period,
+    validate_daily_worker_salary_slip,
     validate_employee_payroll_route,
     validate_farm_worker_employee_link,
-    validate_daily_worker_salary_slip,
-    validate_fixed_worker_invoice_route,
     validate_fixed_salary_structure,
+    validate_fixed_worker_invoice_route,
     validate_no_legacy_task_settlement,
     validate_no_overlapping_salary_slip,
     validate_task_settlement_route,
@@ -353,8 +353,15 @@ class TestWorkerPayrollRoutes(UnitTestCase):
             validate_fixed_salary_structure(worker, "DAILY-STRUCTURE")
 
     def test_daily_payroll_rejects_legacy_task_invoice(self):
+        sql = frappe.db.sql
+
+        def find_legacy_invoice(query, *args, **kwargs):
+            if "FROM `tabFarm Worker Assignment` assignment" in query:
+                return [frappe._dict(name="PINV-001")]
+            return sql(query, *args, **kwargs)
+
         with (
-            patch.object(frappe.db, "sql", return_value=[frappe._dict(name="PINV-001")]),
+            patch.object(frappe.db, "sql", side_effect=find_legacy_invoice),
             self.assertRaises(frappe.ValidationError),
         ):
             validate_no_legacy_task_settlement("Worker 3", "2026-12-11")

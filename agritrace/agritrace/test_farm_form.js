@@ -15,7 +15,8 @@ function setup(dataset = {}) {
         dataset,
         fields: [["farm_code", "F1"], ["location", "North"]],
         hasAttribute: (name) => (name === "data-cycle-form" && Boolean(dataset.isCycle))
-            || (name === "data-activity-form" && Boolean(dataset.isActivity)),
+            || (name === "data-activity-form" && Boolean(dataset.isActivity))
+            || (name === "data-assignment-form" && Boolean(dataset.isAssignment)),
         querySelector: (selector) => ({
             'button[type="submit"]': button, '[role="status"]': message,
         })[selector] || null,
@@ -135,4 +136,69 @@ test("activity forms use POST and include the version when editing", () => {
     edit.request().error();
     assert.match(edit.message.textContent, /refresh/i);
     assert.equal(edit.reloaded(), false);
+});
+
+test("assignment forms send POST requests with the correct record version", () => {
+    const create = setup({ isAssignment: true });
+    create.submit();
+    assert.equal(create.request().method, "agritrace.agritrace.api.create_portal_assignment");
+    assert.equal(create.request().type, "POST");
+    const edit = setup({ isAssignment: true, assignmentName: "A1", modified: "2026-01-01 10:00:00" });
+    edit.submit();
+    assert.equal(edit.request().method, "agritrace.agritrace.api.update_portal_assignment");
+    assert.equal(edit.request().args.name, "A1");
+    assert.equal(edit.request().args.modified, "2026-01-01 10:00:00");
+    edit.request().error();
+    assert.match(edit.message.textContent, /refresh/i);
+});
+
+test("assignment plot and cycle choices follow the selected farm and plot", () => {
+    function select(options) {
+        return {
+            value: "", options,
+            handlers: {},
+            addEventListener(event, handler) { this.handlers[event] = handler; },
+            get selectedOptions() { return [this.options.find((option) => option.value === this.value)]; },
+        };
+    }
+    const farm = select([]);
+    const plot = select([
+        { value: "", dataset: {} }, { value: "P1", dataset: { farm: "F1" } },
+        { value: "P2", dataset: { farm: "F2" } },
+    ]);
+    const cycle = select([
+        { value: "", dataset: {} }, { value: "C1", dataset: { farm: "F1", plot: "P1" } },
+        { value: "C2", dataset: { farm: "F2", plot: "P2" } },
+    ]);
+    const choiceMessage = {};
+    const form = {
+        dataset: {}, hasAttribute: (name) => name === "data-assignment-form",
+        querySelector: (selector) => ({
+            "[data-assignment-farm]": farm, "[data-assignment-plot]": plot,
+            "[data-assignment-cycle]": cycle, "[data-assignment-choice-message]": choiceMessage,
+        })[selector] || null,
+        addEventListener() {},
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../public/js/farm-form.js"), "utf8"), {
+        frappe: { ready: (callback) => callback() },
+        document: { querySelectorAll: () => [form] },
+    });
+    farm.value = "F1";
+    farm.handlers.change();
+    assert.equal(plot.options[1].disabled, false);
+    assert.equal(plot.options[2].disabled, true);
+    assert.equal(cycle.options[1].disabled, false);
+    plot.value = "P1";
+    cycle.value = "C1";
+    farm.value = "F2";
+    farm.handlers.change();
+    assert.equal(plot.value, "");
+    assert.equal(cycle.value, "");
+    assert.equal(cycle.options[2].disabled, false);
+    plot.value = "P2";
+    plot.handlers.change();
+    assert.equal(cycle.options[1].disabled, true);
+    farm.value = "F3";
+    farm.handlers.change();
+    assert.match(choiceMessage.textContent, /no accessible plots or crop cycles/i);
 });
