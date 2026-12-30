@@ -5,6 +5,7 @@ from agritrace.agritrace.api import (
     has_portal_assignment_legacy_payments,
     is_basic_portal_activity,
     is_task_free_portal_assignment,
+    is_unapproved_portal_daily_task,
 )
 from agritrace.agritrace.farmer_portal import get_farmer_portal_context
 
@@ -150,7 +151,8 @@ def get_context(context):
     )
     context.daily_work_types = []
     context.daily_work_assignments = set()
-    if context.daily_approval_available and frappe.has_permission("Farm Activity Type", "read"):
+    context.correctable_daily_work = {}
+    if context.daily_approval_available:
         candidates = [
             row for row in context.assignments
             if row.docstatus == 0 and row.status == "Active" and row.worker and row.start_date and row.end_date
@@ -173,7 +175,17 @@ def get_context(context):
                 assignment = frappe.get_doc("Farm Worker Assignment", row.name)
                 if not has_portal_assignment_legacy_payments(assignment):
                     context.daily_work_assignments.add(row.name)
-            if context.daily_work_assignments:
+                    approved_dates = {
+                        getdate(task.work_date)
+                        for task in assignment.get("custom_farm_worker_task") or []
+                        if task.work_date and task.farmer_approved
+                    }
+                    context.correctable_daily_work[row.name] = [
+                        task for task in assignment.get("custom_farm_worker_task") or []
+                        if is_unapproved_portal_daily_task(task)
+                        and (not task.work_date or getdate(task.work_date) not in approved_dates)
+                    ]
+            if context.daily_work_assignments and frappe.has_permission("Farm Activity Type", "read"):
                 context.daily_work_types = frappe.get_list(
                     "Farm Activity Type",
                     filters={"is_active": 1, "wage_per_acre": [">", 0]},

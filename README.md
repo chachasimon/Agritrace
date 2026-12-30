@@ -75,6 +75,9 @@ must be dated within the assignment and not in the future or on a date already
 approved for the worker. Assignments with legacy task payments are excluded.
 Recording work does not approve it or create attendance or payroll payment;
 approval remains a separate action.
+Eligible completed, unapproved daily tasks can be corrected or removed while
+their worker's work date remains unapproved. Approved tasks, approved dates and
+assignments with legacy task payments cannot be changed through this workflow.
 Assignments alone do not establish attendance or payroll payment.
 Workers lists readable Farm Worker records belonging to the linked Farmer,
 including workers without assignments. Search and filters apply to the displayed

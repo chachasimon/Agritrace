@@ -168,6 +168,18 @@ test("daily work forms post the assignment version and handle unconfirmed result
     assert.equal(page.reloaded(), false);
 });
 
+test("daily work correction submits the selected task and assignment version", () => {
+    const page = setup({ isDailyWork: true, assignmentName: "A1", taskName: "T1", modified: "version" });
+    page.form.fields = [["activity_type", "Weeding"], ["work_date", "2026-01-01"], ["quantity_worked", "2"]];
+    page.submit();
+    assert.equal(page.request().method, "agritrace.agritrace.api.update_portal_daily_work");
+    assert.equal(page.request().args.name, "A1");
+    assert.equal(page.request().args.task_name, "T1");
+    assert.equal(page.request().args.modified, "version");
+    page.request().callback({ message: { name: "A1" } });
+    assert.equal(page.reloaded(), true);
+});
+
 test("assignment plot and cycle choices follow the selected farm and plot", () => {
     function select(options) {
         return {

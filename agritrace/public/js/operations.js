@@ -34,4 +34,37 @@ frappe.ready(() => {
     });
     form.hidden = false;
   });
+  document.querySelectorAll('[data-work-delete]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!window.confirm('Remove this unapproved work task? This cannot be undone.')) return;
+      const button = form.querySelector('button');
+      const message = form.querySelector('[role="status"]');
+      button.disabled = true;
+      message.textContent = 'Removing work...';
+      frappe.call({
+        method: 'agritrace.agritrace.api.delete_portal_daily_work',
+        type: 'POST',
+        args: { name: form.dataset.assignment, task_name: form.dataset.taskName, modified: form.dataset.modified },
+        callback: (response) => {
+          if (!response.message || !response.message.name) {
+            message.textContent = 'Removal could not be confirmed. Refresh the page before trying again.';
+            return;
+          }
+          message.textContent = 'Removed. Refreshing...';
+          window.location.reload();
+        },
+        error: () => {
+          message.textContent = 'Removal failed or could not be confirmed. Review the error and refresh before retrying.';
+          button.disabled = false;
+        },
+        always: () => {
+          if (message.textContent === 'Removing work...') {
+            message.textContent = 'Removal could not be confirmed. Refresh the page before trying again.';
+          }
+        },
+      });
+    });
+    form.hidden = false;
+  });
 });

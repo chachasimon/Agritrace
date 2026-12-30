@@ -132,13 +132,7 @@ def update_portal_assignment(name, modified, values):
     return {"name": doc.name}
 
 
-@frappe.whitelist(methods=["POST"])
-def create_portal_daily_work(name, modified, values):
-    farmer = _resolve_farmer_for_portal(frappe.session.user)
-    if "Farmer" not in frappe.get_roles(frappe.session.user):
-        frappe.throw(_("Only the linked Farmer can record daily work."), frappe.PermissionError)
-    if not isinstance(name, str) or not name or not isinstance(modified, str) or not modified:
-        frappe.throw(_("Invalid daily work details."))
+def _daily_work_values(values):
     if isinstance(values, str):
         values = frappe.parse_json(values)
     fields = {"activity_type", "work_date", "quantity_worked"}
@@ -156,7 +150,15 @@ def create_portal_daily_work(name, modified, values):
         frappe.throw(_("Enter acres worked between 0.000000001 and 999999999999."))
     if work_date > getdate(nowdate()):
         frappe.throw(_("Future work cannot be recorded as completed."))
+    return {"activity_type": values["activity_type"], "work_date": work_date, "quantity_worked": float(quantity)}
 
+
+def _daily_work_assignment(name, modified):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if "Farmer" not in frappe.get_roles(frappe.session.user):
+        frappe.throw(_("Only the linked Farmer can manage daily work."), frappe.PermissionError)
+    if not isinstance(name, str) or not name or not isinstance(modified, str) or not modified:
+        frappe.throw(_("Invalid daily work details."))
     assignment = frappe.get_doc("Farm Worker Assignment", name)
     if assignment.farmer != farmer:
         frappe.throw(_("You cannot record work for this assignment."), frappe.PermissionError)
@@ -175,14 +177,23 @@ def create_portal_daily_work(name, modified, values):
         frappe.throw(_("Daily work requires an active Daily worker linked to an Employee."))
     if not assignment.start_date or not assignment.end_date:
         frappe.throw(_("An assignment start and end date are required to record work."))
-    if not getdate(assignment.start_date) <= work_date <= getdate(assignment.end_date):
-        frappe.throw(_("Work Date must fall within this Assignment."))
     if has_portal_assignment_legacy_payments(assignment, for_update=True):
         frappe.throw(_("Assignments with legacy task payments cannot be changed here."))
+    return assignment, worker
+
+
+def _validate_daily_work(assignment, worker, values):
+    work_date = values["work_date"]
+    if not getdate(assignment.start_date) <= work_date <= getdate(assignment.end_date):
+        frappe.throw(_("Work Date must fall within this Assignment."))
     activity_type = frappe.get_doc("Farm Activity Type", values["activity_type"])
     activity_type.check_permission("read")
     if not activity_type.is_active:
         frappe.throw(_("Select an active Activity Type."))
+    _check_unapproved_work_date(worker.name, work_date)
+
+
+def _check_unapproved_work_date(worker, work_date):
     if frappe.db.sql(
         """
         SELECT task.name
@@ -194,15 +205,64 @@ def create_portal_daily_work(name, modified, values):
             AND task.work_date = %s AND task.farmer_approved = 1
         LIMIT 1 FOR UPDATE
         """,
-        (worker.name, work_date),
+        (worker, work_date),
     ):
         frappe.throw(_("This worker already has approved work for this date."))
+
+
+def is_unapproved_portal_daily_task(task):
+    return task.completion_status == "Complete" and not any(
+        task.get(field) for field in ("farmer_approved", "farmer_approved_by", "farmer_approved_on", "attendance")
+    )
+
+
+def _unapproved_daily_task(assignment, worker, task_name):
+    if not isinstance(task_name, str) or not task_name:
+        frappe.throw(_("Invalid daily work details."))
+    task = next(
+        (row for row in assignment.get("custom_farm_worker_task") or [] if row.name == task_name),
+        None,
+    )
+    if not task:
+        frappe.throw(_("This work task is not part of the assignment."))
+    if not is_unapproved_portal_daily_task(task):
+        frappe.throw(_("Only completed, unapproved work can be changed here."))
+    if task.work_date:
+        _check_unapproved_work_date(worker.name, getdate(task.work_date))
+    return task
+
+
+@frappe.whitelist(methods=["POST"])
+def create_portal_daily_work(name, modified, values):
+    values = _daily_work_values(values)
+    assignment, worker = _daily_work_assignment(name, modified)
+    _validate_daily_work(assignment, worker, values)
     assignment.append("custom_farm_worker_task", {
-        "activity_type": activity_type.name,
-        "work_date": work_date,
-        "quantity_worked": float(quantity),
+        **values,
         "completion_status": "Complete",
     })
+    assignment.save()
+    return {"name": assignment.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_portal_daily_work(name, modified, task_name, values):
+    values = _daily_work_values(values)
+    assignment, worker = _daily_work_assignment(name, modified)
+    task = _unapproved_daily_task(assignment, worker, task_name)
+    _validate_daily_work(assignment, worker, values)
+    if task.activity_type != values["activity_type"]:
+        task.rate_per_task = 0
+    task.update(values)
+    assignment.save()
+    return {"name": assignment.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_portal_daily_work(name, modified, task_name):
+    assignment, worker = _daily_work_assignment(name, modified)
+    task = _unapproved_daily_task(assignment, worker, task_name)
+    assignment.remove(task)
     assignment.save()
     return {"name": assignment.name}
 

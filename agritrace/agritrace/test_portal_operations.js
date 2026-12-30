@@ -18,7 +18,7 @@ function setup(confirm) {
     const code = fs.readFileSync(path.join(__dirname, "../public/js/operations.js"), "utf8");
     vm.runInNewContext(code, {
         frappe: { ready: (callback) => callback(), call: (options) => { request = options; } },
-        document: { querySelectorAll: () => [form] },
+        document: { querySelectorAll: (selector) => selector === "[data-work-approval]" ? [form] : [] },
         window: { confirm },
     });
     return { form, button, message, submit: () => submit({ preventDefault() {} }), request: () => request };
@@ -58,4 +58,39 @@ test("unexpected HTTP or network failures do not leave a submitting message", ()
     assert.match(approval.message.textContent, /not confirmed/i);
     approval.request().callback({ message: { approved_tasks: 1, attendance: "ATT-2" } });
     assert.match(approval.message.textContent, /Approved 1 task/);
+});
+
+test("removing unapproved work requires confirmation and posts the task version", () => {
+    let submit;
+    let request;
+    let confirm = false;
+    let reloaded = false;
+    const button = { disabled: false };
+    const message = { textContent: "" };
+    const form = {
+        hidden: true, dataset: { assignment: "A1", taskName: "T1", modified: "version" },
+        querySelector: (selector) => selector === "button" ? button : message,
+        addEventListener: (_event, handler) => { submit = handler; },
+    };
+    const code = fs.readFileSync(path.join(__dirname, "../public/js/operations.js"), "utf8");
+    vm.runInNewContext(code, {
+        frappe: { ready: (callback) => callback(), call: (options) => { request = options; } },
+        document: { querySelectorAll: (selector) => selector === "[data-work-delete]" ? [form] : [] },
+        window: { confirm: () => confirm, location: { reload: () => { reloaded = true; } } },
+    });
+    assert.equal(form.hidden, false);
+    submit({ preventDefault() {} });
+    assert.equal(request, undefined);
+    confirm = true;
+    submit({ preventDefault() {} });
+    assert.equal(request.method, "agritrace.agritrace.api.delete_portal_daily_work");
+    assert.equal(request.type, "POST");
+    assert.equal(request.args.name, "A1");
+    assert.equal(request.args.task_name, "T1");
+    assert.equal(request.args.modified, "version");
+    request.callback({});
+    assert.match(message.textContent, /could not be confirmed/i);
+    assert.equal(reloaded, false);
+    request.callback({ message: { name: "A1" } });
+    assert.equal(reloaded, true);
 });

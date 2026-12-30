@@ -70,10 +70,11 @@ frappe.ready(() => {
       button.disabled = true;
       message.textContent = `Saving ${label}...`;
       frappe.call({
-        method: `agritrace.agritrace.api.${isDailyWork ? 'create' : isEdit ? 'update' : 'create'}_portal_${isDailyWork ? 'daily_work' : isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop_cycle' : 'farm'}`,
+        method: `agritrace.agritrace.api.${isDailyWork ? (form.dataset.taskName ? 'update' : 'create') : isEdit ? 'update' : 'create'}_portal_${isDailyWork ? 'daily_work' : isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop_cycle' : 'farm'}`,
         type: 'POST',
         args: {
           ...(isEdit ? { name: recordName, modified: form.dataset.modified } : {}),
+          ...(isDailyWork && form.dataset.taskName ? { task_name: form.dataset.taskName } : {}),
           values: JSON.stringify(values),
         },
         callback: (response) => {

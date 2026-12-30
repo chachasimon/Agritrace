@@ -9,8 +9,8 @@
     {{ super() }}
     <script src="/assets/agritrace/js/agritrace.js"></script>
     <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
-    <script src="/assets/agritrace/js/operations.js?v=20261223"></script>
-    <script src="/assets/agritrace/js/farm-form.js?v=20261230-daily-work"></script>
+    <script src="/assets/agritrace/js/operations.js?v=20261230-work-corrections"></script>
+    <script src="/assets/agritrace/js/farm-form.js?v=20261230-work-corrections"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -174,6 +174,7 @@
                 <p class="operations-note">Assignments do not by themselves establish attendance or payroll payment.</p>
                 <p class="operations-note">Assignments with recorded tasks or linked payment records cannot be edited here.</p>
                 <p class="operations-note">Completed daily work can be recorded for active Daily workers on active assignments with an end date and no legacy task payments. Recording work does not approve it or create attendance or payment.</p>
+                <p class="operations-note">Unapproved completed work can be corrected or removed until the worker's date is approved. Approved work and assignments with legacy payments remain protected.</p>
                 {% if can_create_assignment %}
                 <div class="farm-create portal-create">
                     {% if assignment_missing_access %}
@@ -228,6 +229,30 @@
                         </div>
                         {% endfor %}
                         </div>
+                        {% for task in (correctable_daily_work or {}).get(assignment.name, []) %}
+                        <details class="farm-details">
+                            <summary>Correct unapproved work: {{ (task.activity_type or "Work task")|e }} — {{ (task.work_date or "Date not recorded")|e }} — {{ (task.quantity_worked if task.quantity_worked is not none else "Not recorded")|e }} acres</summary>
+                            {% if daily_work_types %}
+                            <form class="farm-form" data-daily-work-form data-assignment-name="{{ assignment.name|e }}" data-task-name="{{ task.name|e }}" data-modified="{{ assignment.modified|e }}" hidden>
+                                <label>Activity type
+                                    <select name="activity_type" required>
+                                        <option value="">Select an activity type</option>
+                                        {% for activity_type in daily_work_types %}<option value="{{ activity_type.name|e }}"{% if activity_type.name == task.activity_type %} selected{% endif %}>{{ activity_type.name|e }}</option>{% endfor %}
+                                    </select>
+                                </label>
+                                <label>Work date <input name="work_date" type="date" min="{{ assignment.start_date|e }}" max="{{ assignment.end_date|e }}" value="{{ (task.work_date or '')|e }}" required></label>
+                                <label>Acres worked <input name="quantity_worked" type="number" min="0.000000001" max="999999999999" step="any" value="{{ (task.quantity_worked or '')|e }}" required></label>
+                                <button class="button secondary" type="submit">Save work correction</button>
+                                <p role="status" aria-live="polite"></p>
+                            </form>
+                            {% else %}<p>Editing requires an accessible active Activity Type with a valid rate.</p>{% endif %}
+                            <form data-work-delete data-assignment="{{ assignment.name|e }}" data-task-name="{{ task.name|e }}" data-modified="{{ assignment.modified|e }}" hidden>
+                                <button class="button secondary" type="submit">Remove unapproved work</button>
+                                <p role="status" aria-live="polite"></p>
+                            </form>
+                            <noscript>Enable JavaScript to correct or remove daily work.</noscript>
+                        </details>
+                        {% endfor %}
                         {% if assignment.name in daily_work_assignments and daily_work_types %}
                         <details class="farm-details">
                             <summary>Record completed daily work</summary>
