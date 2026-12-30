@@ -56,17 +56,30 @@ def _assignment_values(values, create=False):
     return values
 
 
-def is_task_free_portal_assignment(doc, for_update=False):
-    if doc.docstatus != 0 or doc.get("custom_farm_worker_task"):
-        return False
-    return not any(
-        frappe.db.get_value(doctype, {field: doc.name}, "name", for_update=True)
-        if for_update else frappe.db.exists(doctype, {field: doc.name})
+def has_portal_assignment_payment_links(name, for_update=False):
+    return any(
+        frappe.db.get_value(doctype, {field: name}, "name", for_update=True)
+        if for_update else frappe.db.exists(doctype, {field: name})
         for doctype, field in (
             ("Purchase Invoice", "custom_farm_worker_assignment"),
             ("Purchase Invoice Item", "custom_farm_worker_assignment"),
             ("Farm Worker Payment Allocation", "farm_worker_assignment"),
         )
+    )
+
+
+def is_task_free_portal_assignment(doc, for_update=False):
+    return (
+        doc.docstatus == 0
+        and not doc.get("custom_farm_worker_task")
+        and not has_portal_assignment_payment_links(doc.name, for_update=for_update)
+    )
+
+
+def has_portal_assignment_legacy_payments(doc, for_update=False):
+    return has_portal_assignment_payment_links(doc.name, for_update=for_update) or any(
+        task.amount_paid or task.payment_status in {"Paid", "Partially paid"}
+        for task in doc.get("custom_farm_worker_task") or []
     )
 
 
@@ -117,6 +130,81 @@ def update_portal_assignment(name, modified, values):
     doc.update(_assignment_values(values))
     doc.save()
     return {"name": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def create_portal_daily_work(name, modified, values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if "Farmer" not in frappe.get_roles(frappe.session.user):
+        frappe.throw(_("Only the linked Farmer can record daily work."), frappe.PermissionError)
+    if not isinstance(name, str) or not name or not isinstance(modified, str) or not modified:
+        frappe.throw(_("Invalid daily work details."))
+    if isinstance(values, str):
+        values = frappe.parse_json(values)
+    fields = {"activity_type", "work_date", "quantity_worked"}
+    if not isinstance(values, dict) or set(values) != fields or any(
+        not isinstance(value, str) or not value.strip() for value in values.values()
+    ):
+        frappe.throw(_("Complete all daily work fields."))
+    values = {key: value.strip() for key, value in values.items()}
+    try:
+        work_date = date.fromisoformat(values["work_date"])
+        quantity = Decimal(values["quantity_worked"])
+    except (ValueError, InvalidOperation):
+        frappe.throw(_("Enter a valid work date and positive acres worked."))
+    if not quantity.is_finite() or not Decimal("0.000000001") <= quantity <= Decimal("999999999999"):
+        frappe.throw(_("Enter acres worked between 0.000000001 and 999999999999."))
+    if work_date > getdate(nowdate()):
+        frappe.throw(_("Future work cannot be recorded as completed."))
+
+    assignment = frappe.get_doc("Farm Worker Assignment", name)
+    if assignment.farmer != farmer:
+        frappe.throw(_("You cannot record work for this assignment."), frappe.PermissionError)
+    assignment.check_permission("write")
+    worker = frappe.get_doc("Farm Worker", assignment.worker, for_update=True)
+    worker.check_permission("read")
+    assignment = frappe.get_doc("Farm Worker Assignment", name, for_update=True)
+    if assignment.farmer != farmer or assignment.worker != worker.name:
+        frappe.throw(_("This assignment has changed. Refresh the page before recording work."))
+    assignment.check_permission("write")
+    if str(assignment.modified) != modified:
+        frappe.throw(_("This assignment has changed. Refresh the page before recording work."))
+    if assignment.docstatus != 0 or assignment.status != "Active":
+        frappe.throw(_("Daily work requires an active draft assignment."))
+    if worker.farmer != farmer or worker.status != "Active" or worker.payment_type != "Daily" or not worker.custom_employee:
+        frappe.throw(_("Daily work requires an active Daily worker linked to an Employee."))
+    if not assignment.start_date or not assignment.end_date:
+        frappe.throw(_("An assignment start and end date are required to record work."))
+    if not getdate(assignment.start_date) <= work_date <= getdate(assignment.end_date):
+        frappe.throw(_("Work Date must fall within this Assignment."))
+    if has_portal_assignment_legacy_payments(assignment, for_update=True):
+        frappe.throw(_("Assignments with legacy task payments cannot be changed here."))
+    activity_type = frappe.get_doc("Farm Activity Type", values["activity_type"])
+    activity_type.check_permission("read")
+    if not activity_type.is_active:
+        frappe.throw(_("Select an active Activity Type."))
+    if frappe.db.sql(
+        """
+        SELECT task.name
+        FROM `tabFarm Worker Assignment` assignment
+        INNER JOIN `tabFarm Worker Task` task ON task.parent = assignment.name
+        WHERE assignment.worker = %s AND assignment.docstatus < 2
+            AND task.parenttype = 'Farm Worker Assignment'
+            AND task.parentfield = 'custom_farm_worker_task'
+            AND task.work_date = %s AND task.farmer_approved = 1
+        LIMIT 1 FOR UPDATE
+        """,
+        (worker.name, work_date),
+    ):
+        frappe.throw(_("This worker already has approved work for this date."))
+    assignment.append("custom_farm_worker_task", {
+        "activity_type": activity_type.name,
+        "work_date": work_date,
+        "quantity_worked": float(quantity),
+        "completion_status": "Complete",
+    })
+    assignment.save()
+    return {"name": assignment.name}
 
 
 def _activity_values(values, create=False):

@@ -16,7 +16,8 @@ function setup(dataset = {}) {
         fields: [["farm_code", "F1"], ["location", "North"]],
         hasAttribute: (name) => (name === "data-cycle-form" && Boolean(dataset.isCycle))
             || (name === "data-activity-form" && Boolean(dataset.isActivity))
-            || (name === "data-assignment-form" && Boolean(dataset.isAssignment)),
+            || (name === "data-assignment-form" && Boolean(dataset.isAssignment))
+            || (name === "data-daily-work-form" && Boolean(dataset.isDailyWork)),
         querySelector: (selector) => ({
             'button[type="submit"]': button, '[role="status"]': message,
         })[selector] || null,
@@ -150,6 +151,21 @@ test("assignment forms send POST requests with the correct record version", () =
     assert.equal(edit.request().args.modified, "2026-01-01 10:00:00");
     edit.request().error();
     assert.match(edit.message.textContent, /refresh/i);
+});
+
+test("daily work forms post the assignment version and handle unconfirmed results", () => {
+    const page = setup({ isDailyWork: true, assignmentName: "A1", modified: "2026-01-01 10:00:00" });
+    page.form.fields = [["activity_type", "Weeding"], ["work_date", "2026-01-01"], ["quantity_worked", "1.5"]];
+    page.submit();
+    const request = page.request();
+    assert.equal(request.method, "agritrace.agritrace.api.create_portal_daily_work");
+    assert.equal(request.type, "POST");
+    assert.equal(request.args.name, "A1");
+    assert.equal(request.args.modified, "2026-01-01 10:00:00");
+    assert.equal(JSON.parse(request.args.values).quantity_worked, "1.5");
+    request.callback({});
+    assert.match(page.message.textContent, /could not be confirmed/i);
+    assert.equal(page.reloaded(), false);
 });
 
 test("assignment plot and cycle choices follow the selected farm and plot", () => {

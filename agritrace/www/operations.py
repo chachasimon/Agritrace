@@ -1,7 +1,11 @@
 import frappe
 from frappe.utils import getdate, nowdate
 
-from agritrace.agritrace.api import is_basic_portal_activity, is_task_free_portal_assignment
+from agritrace.agritrace.api import (
+    has_portal_assignment_legacy_payments,
+    is_basic_portal_activity,
+    is_task_free_portal_assignment,
+)
 from agritrace.agritrace.farmer_portal import get_farmer_portal_context
 
 
@@ -35,7 +39,7 @@ def get_context(context):
         filters=assignment_filters,
         fields=[
             "name", "worker", "farm", "plot", "crop_cycle", "start_date", "end_date",
-            "assigned_roles", "status", "modified",
+            "assigned_roles", "status", "modified", "docstatus",
         ],
         order_by="start_date desc, name asc",
         limit_page_length=0,
@@ -144,6 +148,37 @@ def get_context(context):
         get_reviewable_daily_work(context.assignments, context.current_farmer)
         if context.daily_approval_available else {}
     )
+    context.daily_work_types = []
+    context.daily_work_assignments = set()
+    if context.daily_approval_available and frappe.has_permission("Farm Activity Type", "read"):
+        candidates = [
+            row for row in context.assignments
+            if row.docstatus == 0 and row.status == "Active" and row.worker and row.start_date and row.end_date
+        ]
+        if candidates:
+            workers = frappe.get_list(
+                "Farm Worker",
+                filters={
+                    "farmer": context.current_farmer, "status": "Active", "payment_type": "Daily",
+                    "name": ["in", list({row.worker for row in candidates})],
+                },
+                fields=["name", "custom_employee"], limit_page_length=0,
+            )
+            daily_workers = {worker.name for worker in workers if worker.custom_employee}
+            for row in candidates:
+                if row.worker not in daily_workers or not frappe.has_permission(
+                    "Farm Worker Assignment", "write", doc=row.name
+                ):
+                    continue
+                assignment = frappe.get_doc("Farm Worker Assignment", row.name)
+                if not has_portal_assignment_legacy_payments(assignment):
+                    context.daily_work_assignments.add(row.name)
+            if context.daily_work_assignments:
+                context.daily_work_types = frappe.get_list(
+                    "Farm Activity Type",
+                    filters={"is_active": 1, "wage_per_acre": [">", 0]},
+                    fields=["name"], order_by="name asc", limit_page_length=0,
+                )
 
 
 def get_reviewable_daily_work(assignments, farmer):

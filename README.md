@@ -69,6 +69,12 @@ Optional Plot and Crop Cycle selections require read access and must match the
 Farm and each other. Worker, Farm, Plot and Crop Cycle stay fixed in portal
 edits; assignments with tasks or linked payment records are read-only. Creating
 or editing an assignment does not create tasks, attendance or payroll payments.
+On an active draft assignment with start and end dates, eligible linked Farmers
+can record completed work for active Daily workers linked to an Employee. Work
+must be dated within the assignment and not in the future or on a date already
+approved for the worker. Assignments with legacy task payments are excluded.
+Recording work does not approve it or create attendance or payroll payment;
+approval remains a separate action.
 Assignments alone do not establish attendance or payroll payment.
 Workers lists readable Farm Worker records belonging to the linked Farmer,
 including workers without assignments. Search and filters apply to the displayed

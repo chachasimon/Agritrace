@@ -1,10 +1,11 @@
 frappe.ready(() => {
-  document.querySelectorAll('[data-farm-form], [data-cycle-form], [data-activity-form], [data-assignment-form]').forEach((form) => {
+  document.querySelectorAll('[data-farm-form], [data-cycle-form], [data-activity-form], [data-assignment-form], [data-daily-work-form]').forEach((form) => {
     const isCycle = form.hasAttribute('data-cycle-form');
     const isActivity = form.hasAttribute('data-activity-form');
     const isAssignment = form.hasAttribute('data-assignment-form');
-    const label = isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop cycle' : 'farm';
-    const recordName = isAssignment ? form.dataset.assignmentName : isActivity ? form.dataset.activityName
+    const isDailyWork = form.hasAttribute('data-daily-work-form');
+    const label = isDailyWork ? 'daily work' : isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop cycle' : 'farm';
+    const recordName = isDailyWork || isAssignment ? form.dataset.assignmentName : isActivity ? form.dataset.activityName
       : isCycle ? form.dataset.cycleName : form.dataset.farmName;
     const farm = form.querySelector('[data-cycle-farm]');
     const plot = form.querySelector('[data-cycle-plot]');
@@ -69,7 +70,7 @@ frappe.ready(() => {
       button.disabled = true;
       message.textContent = `Saving ${label}...`;
       frappe.call({
-        method: `agritrace.agritrace.api.${isEdit ? 'update' : 'create'}_portal_${isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop_cycle' : 'farm'}`,
+        method: `agritrace.agritrace.api.${isDailyWork ? 'create' : isEdit ? 'update' : 'create'}_portal_${isDailyWork ? 'daily_work' : isAssignment ? 'assignment' : isActivity ? 'activity' : isCycle ? 'crop_cycle' : 'farm'}`,
         type: 'POST',
         args: {
           ...(isEdit ? { name: recordName, modified: form.dataset.modified } : {}),

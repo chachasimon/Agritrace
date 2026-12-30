@@ -17,6 +17,7 @@ from agritrace.agritrace.api import (
     create_portal_activity,
     create_portal_assignment,
     create_portal_crop_cycle,
+    create_portal_daily_work,
     create_portal_farm,
     get_farmer_dashboard_summary,
     is_basic_portal_activity,
@@ -433,6 +434,20 @@ class TestFarmerPortalSecurity(UnitTestCase):
                 update_portal_assignment("A1", doc.modified, {})
         doc.save.assert_not_called()
 
+    def test_daily_work_requires_assignment_write_permission(self):
+        assignment = Mock(farmer="FARM-001")
+        assignment.check_permission.side_effect = frappe.PermissionError
+        values = {"activity_type": "Weeding", "work_date": "2026-01-01", "quantity_worked": "1"}
+        with patch("agritrace.agritrace.api._resolve_farmer_for_portal", return_value="FARM-001"), patch.object(
+            frappe, "get_roles", return_value=["Farmer"]
+        ), patch("agritrace.agritrace.api.nowdate", return_value="2026-06-01"), patch.object(
+            frappe, "get_doc", return_value=assignment
+        ) as get_doc, self.assertRaises(frappe.PermissionError):
+            create_portal_daily_work("A1", "2026-01-01 10:00:00", values)
+        assignment.check_permission.assert_called_once_with("write")
+        get_doc.assert_called_once_with("Farm Worker Assignment", "A1")
+        assignment.save.assert_not_called()
+
     def test_assignment_choices_are_farmer_scoped_and_exclude_retired_workers(self):
         portal = {
             "current_user": "farmer@example.com", "current_farmer": "FARM-001",
@@ -507,6 +522,15 @@ class TestFarmerPortalSecurity(UnitTestCase):
         self.assertIn("&lt;Role&gt;", html)
         self.assertNotIn('name="worker"', html)
         self.assertNotIn('name="farm"', html)
+        html = env.get_template("operations.html").render(
+            activities=[], assignments=[assignment], reviewable_work={}, assignment_farms=[],
+            daily_work_assignments={assignment.name},
+            daily_work_types=[frappe._dict(name='Work"<type>')],
+        )
+        self.assertIn('data-daily-work-form data-assignment-name="A&#34;1"', html)
+        self.assertIn('Work&#34;&lt;type&gt;', html)
+        self.assertNotIn('name="farmer_approved"', html)
+        self.assertNotIn('name="amount_paid"', html)
         assignment.can_edit = False
         html = env.get_template("operations.html").render(
             activities=[], assignments=[assignment], reviewable_work={}, assignment_farms=[],
@@ -1558,7 +1582,7 @@ class TestAssignmentPortalIntegration(IntegrationTestCase):
 
         suffix = frappe.generate_hash(length=8)
         role = f"Assignment Portal Test {suffix}"
-        doctypes = ("Farm", "Farm Plot", "Farm Worker", "Crop Cycle", "Agricultural Activity", "Farm Worker Assignment")
+        doctypes = ("Farm", "Farm Plot", "Farm Worker", "Crop Cycle", "Agricultural Activity", "Farm Worker Assignment", "Farm Activity Type")
         frappe.get_doc({"doctype": "Role", "role_name": role}).insert(ignore_permissions=True)
         for doctype in doctypes:
             permission = add_permission(doctype, role, ptype="read")
@@ -1669,15 +1693,84 @@ class TestAssignmentPortalIntegration(IntegrationTestCase):
                 with self.assertRaises(frappe.PermissionError):
                     create_portal_assignment(values)
             frappe.set_user("Administrator")
-            doc = frappe.get_doc("Farm Worker Assignment", doc.name)
-            doc.append("custom_farm_worker_task", {
-                "activity_type": activity_type.name, "work_date": "2026-02-05",
-                "completion_status": "In Progress", "quantity_worked": 1,
+            frappe.db.set_value("Farm Worker", worker.name, {
+                "payment_type": "Daily", "custom_employee": "EMP-PORTAL-TEST",
             })
-            doc.save(ignore_permissions=True)
             frappe.set_user(user)
+            work = {"activity_type": activity_type.name, "work_date": "2026-02-05", "quantity_worked": "1"}
+            self.assertEqual(set(frappe.allowed_http_methods_for_whitelisted_func[create_portal_daily_work]), {"POST"})
+            context = frappe._dict()
+            operations_page.get_context(context)
+            self.assertIn(doc.name, context.daily_work_assignments)
+            self.assertIn(activity_type.name, [item.name for item in context.daily_work_types])
+            with patch.object(frappe, "get_roles", return_value=[]), patch(
+                "agritrace.agritrace.api.is_privileged_user", return_value=True
+            ), self.assertRaises(frappe.PermissionError):
+                create_portal_daily_work(doc.name, current_modified, work)
+            for changes in (
+                {"quantity_worked": "0"}, {"quantity_worked": "NaN"},
+                {"quantity_worked": "0.0000000001"}, {"quantity_worked": "1000000000000"},
+                {"work_date": "2026-01-01"}, {"work_date": "2099-01-01"},
+                {"farmer_approved": "1"},
+            ):
+                with self.subTest(changes=changes), self.assertRaises(frappe.ValidationError):
+                    create_portal_daily_work(doc.name, current_modified, {**work, **changes})
+            frappe.set_user("Administrator")
+            for worker_changes in (
+                {"payment_type": "Weekly"}, {"status": "Inactive"}, {"custom_employee": ""},
+            ):
+                frappe.db.set_value("Farm Worker", worker.name, worker_changes)
+                frappe.set_user(user)
+                with self.subTest(worker_changes=worker_changes), self.assertRaises(frappe.ValidationError):
+                    create_portal_daily_work(doc.name, current_modified, work)
+                frappe.set_user("Administrator")
+                frappe.db.set_value("Farm Worker", worker.name, {
+                    "payment_type": "Daily", "status": "Active", "custom_employee": "EMP-PORTAL-TEST",
+                })
+            frappe.db.set_value("Farm Worker Assignment", doc.name, "end_date", None, update_modified=False)
+            frappe.set_user(user)
+            with self.assertRaisesRegex(frappe.ValidationError, "start and end date"):
+                create_portal_daily_work(doc.name, current_modified, work)
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Farm Worker Assignment", doc.name, "end_date", "2026-03-01", update_modified=False)
+            frappe.set_user(other_user)
+            with self.assertRaises(frappe.PermissionError):
+                create_portal_daily_work(doc.name, current_modified, work)
+            frappe.set_user(user)
+            with patch("agritrace.agritrace.api.has_portal_assignment_payment_links", return_value=True):
+                with self.assertRaisesRegex(frappe.ValidationError, "legacy task payments"):
+                    create_portal_daily_work(doc.name, current_modified, work)
+            create_portal_daily_work(doc.name, current_modified, work)
+            doc = frappe.get_doc("Farm Worker Assignment", doc.name)
+            self.assertEqual(len(doc.custom_farm_worker_task), 1)
+            task = doc.custom_farm_worker_task[0]
+            self.assertEqual(task.completion_status, "Complete")
+            self.assertFalse(task.farmer_approved)
+            self.assertFalse(task.attendance)
+            self.assertFalse(task.amount_paid)
+            self.assertIn(doc.name, operations_page.get_reviewable_daily_work([doc], farmer))
+            with self.assertRaises(frappe.ValidationError):
+                create_portal_daily_work(doc.name, current_modified, work)
             with self.assertRaises(frappe.ValidationError):
                 update_portal_assignment(doc.name, str(doc.modified), edits)
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Farm Worker Task", task.name, {
+                "amount_paid": 0.5, "payment_status": "Partially paid",
+            }, update_modified=False)
+            frappe.set_user(user)
+            context = frappe._dict()
+            operations_page.get_context(context)
+            self.assertNotIn(doc.name, context.daily_work_assignments)
+            with self.assertRaisesRegex(frappe.ValidationError, "legacy task payments"):
+                create_portal_daily_work(doc.name, str(doc.modified), work)
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Farm Worker Task", task.name, {
+                "amount_paid": 0, "payment_status": "Unpaid",
+            }, update_modified=False)
+            frappe.db.set_value("Farm Worker Task", task.name, "farmer_approved", 1, update_modified=False)
+            frappe.set_user(user)
+            with self.assertRaisesRegex(frappe.ValidationError, "already has approved work"):
+                create_portal_daily_work(doc.name, str(doc.modified), work)
             self.assertEqual(len(frappe.get_doc("Farm Worker Assignment", doc.name).custom_farm_worker_task), 1)
         finally:
             frappe.set_user("Administrator")

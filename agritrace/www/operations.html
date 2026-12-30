@@ -10,7 +10,7 @@
     <script src="/assets/agritrace/js/agritrace.js"></script>
     <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
     <script src="/assets/agritrace/js/operations.js?v=20261223"></script>
-    <script src="/assets/agritrace/js/farm-form.js?v=20261230-assignment-v2"></script>
+    <script src="/assets/agritrace/js/farm-form.js?v=20261230-daily-work"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -173,6 +173,7 @@
                 {% endif %}
                 <p class="operations-note">Assignments do not by themselves establish attendance or payroll payment.</p>
                 <p class="operations-note">Assignments with recorded tasks or linked payment records cannot be edited here.</p>
+                <p class="operations-note">Completed daily work can be recorded for active Daily workers on active assignments with an end date and no legacy task payments. Recording work does not approve it or create attendance or payment.</p>
                 {% if can_create_assignment %}
                 <div class="farm-create portal-create">
                     {% if assignment_missing_access %}
@@ -227,6 +228,24 @@
                         </div>
                         {% endfor %}
                         </div>
+                        {% if assignment.name in daily_work_assignments and daily_work_types %}
+                        <details class="farm-details">
+                            <summary>Record completed daily work</summary>
+                            <form class="farm-form" data-daily-work-form data-assignment-name="{{ assignment.name|e }}" data-modified="{{ assignment.modified|e }}" hidden>
+                                <label>Activity type
+                                    <select name="activity_type" required>
+                                        <option value="">Select an activity type</option>
+                                        {% for activity_type in daily_work_types %}<option value="{{ activity_type.name|e }}">{{ activity_type.name|e }}</option>{% endfor %}
+                                    </select>
+                                </label>
+                                <label>Work date <input name="work_date" type="date" min="{{ assignment.start_date|e }}" max="{{ assignment.end_date|e }}" required></label>
+                                <label>Acres worked <input name="quantity_worked" type="number" min="0.000000001" max="999999999999" step="any" required></label>
+                                <button class="button secondary" type="submit">Record work</button>
+                                <p role="status" aria-live="polite"></p>
+                            </form>
+                            <noscript>Enable JavaScript to record daily work.</noscript>
+                        </details>
+                        {% endif %}
                         {% if assignment.can_edit %}
                         <details class="farm-details">
                             <summary>Edit assignment</summary>
