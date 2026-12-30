@@ -14,7 +14,8 @@ function setup(dataset = {}) {
         hidden: true,
         dataset,
         fields: [["farm_code", "F1"], ["location", "North"]],
-        hasAttribute: (name) => name === "data-cycle-form" && Boolean(dataset.isCycle),
+        hasAttribute: (name) => (name === "data-cycle-form" && Boolean(dataset.isCycle))
+            || (name === "data-activity-form" && Boolean(dataset.isActivity)),
         querySelector: (selector) => ({
             'button[type="submit"]': button, '[role="status"]': message,
         })[selector] || null,
@@ -89,7 +90,7 @@ test("crop cycle creation filters plot options by selected farm", () => {
     let request;
     const form = {
         hidden: true, dataset: {},
-        hasAttribute: () => true,
+        hasAttribute: (name) => name === "data-cycle-form",
         querySelector: (selector) => ({
             "[data-cycle-farm]": farm, "[data-cycle-plot]": plot,
             "[data-cycle-plot-message]": message,
@@ -103,6 +104,7 @@ test("crop cycle creation filters plot options by selected farm", () => {
         FormData: class { entries() { return []; } },
         window: { location: { reload() {} } },
     });
+
     assert.equal(options[1].disabled, true);
     farm.value = "Farm A";
     farm.change();
@@ -118,4 +120,19 @@ test("crop cycle creation filters plot options by selected farm", () => {
     assert.match(message.textContent, /no accessible active plots/i);
     submit({ preventDefault() {} });
     assert.equal(request.method, "agritrace.agritrace.api.create_portal_crop_cycle");
+});
+
+test("activity forms use POST and include the version when editing", () => {
+    const create = setup({ isActivity: true });
+    create.submit();
+    assert.equal(create.request().method, "agritrace.agritrace.api.create_portal_activity");
+    assert.equal(create.request().type, "POST");
+    const edit = setup({ isActivity: true, activityName: "ACT-1", modified: "2026-01-01 10:00:00" });
+    edit.submit();
+    assert.equal(edit.request().method, "agritrace.agritrace.api.update_portal_activity");
+    assert.equal(edit.request().args.name, "ACT-1");
+    assert.equal(edit.request().args.modified, "2026-01-01 10:00:00");
+    edit.request().error();
+    assert.match(edit.message.textContent, /refresh/i);
+    assert.equal(edit.reloaded(), false);
 });

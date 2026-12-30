@@ -21,6 +21,84 @@ CROP_CYCLE_CREATE_FIELDS = {
     "crop_cycle_name", "farm", "plot", "crop", "agricultural_season",
 }
 
+ACTIVITY_EDIT_FIELDS = {"activity_title", "activity_date", "select_lplq", "note"}
+ACTIVITY_CREATE_FIELDS = {"crop_cycle", "activity_type"}
+
+
+def _activity_values(values, create=False):
+    if isinstance(values, str):
+        values = frappe.parse_json(values)
+    if not isinstance(values, dict):
+        frappe.throw(_("Invalid activity details."))
+    allowed = ACTIVITY_EDIT_FIELDS | (ACTIVITY_CREATE_FIELDS if create else set())
+    if set(values) != allowed or any(not isinstance(value, str) for value in values.values()):
+        frappe.throw(_("Invalid activity details."))
+    values = {key: value.strip() for key, value in values.items()}
+    required = {"activity_title", "activity_date", "select_lplq"} | (ACTIVITY_CREATE_FIELDS if create else set())
+    if any(not values[field] for field in required):
+        frappe.throw(_("Complete all required activity fields."))
+    if values["select_lplq"] not in {"Planned", "In Progress", "Completed", "Cancelled"}:
+        frappe.throw(_("Select a valid activity status."))
+    try:
+        values["activity_date"] = date.fromisoformat(values["activity_date"]).isoformat()
+    except ValueError:
+        frappe.throw(_("Enter a valid activity date."))
+    return values
+
+
+def is_basic_portal_activity(doc):
+    return (
+        doc.docstatus == 0
+        and not doc.get("activity_worker")
+        and not doc.get("activity_input")
+        and not doc.get("custom_stock_entry")
+        and not frappe.db.exists("Stock Entry", {"custom_agricultural_activity": doc.name})
+    )
+
+
+@frappe.whitelist(methods=["POST"])
+def create_portal_activity(values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not frappe.has_permission("Agricultural Activity", "create"):
+        frappe.throw(_("You do not have permission to create activities."), frappe.PermissionError)
+    values = _activity_values(values, create=True)
+    cycle = frappe.get_doc("Crop Cycle", values["crop_cycle"])
+    cycle.check_permission("read")
+    if cycle.farmer != farmer:
+        frappe.throw(_("You cannot use this crop cycle."), frappe.PermissionError)
+    farm = frappe.get_doc("Farm", cycle.farm)
+    plot = frappe.get_doc("Farm Plot", cycle.plot)
+    activity_type = frappe.get_doc("Farm Activity Type", values["activity_type"])
+    for doc in (farm, plot, activity_type):
+        doc.check_permission("read")
+    if farm.farmer != farmer or plot.farm != cycle.farm or (plot.farmer and plot.farmer != farmer):
+        frappe.throw(_("You cannot use this crop cycle."), frappe.PermissionError)
+    doc = frappe.new_doc("Agricultural Activity")
+    doc.update(values)
+    doc.farmer = farmer
+    doc.farm = cycle.farm
+    doc.farm_plot = cycle.plot
+    doc.insert()
+    return {"name": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_portal_activity(name, modified, values):
+    farmer = _resolve_farmer_for_portal(frappe.session.user)
+    if not isinstance(name, str) or not name or not isinstance(modified, str) or not modified:
+        frappe.throw(_("Invalid activity details."))
+    doc = frappe.get_doc("Agricultural Activity", name, for_update=True)
+    if doc.farmer != farmer:
+        frappe.throw(_("You cannot edit this activity."), frappe.PermissionError)
+    doc.check_permission("write")
+    if str(doc.modified) != modified:
+        frappe.throw(_("This activity has changed. Refresh the page before editing it again."))
+    if not is_basic_portal_activity(doc):
+        frappe.throw(_("Only draft activities without workers, inputs or stock entries can be edited here."))
+    doc.update(_activity_values(values))
+    doc.save()
+    return {"name": doc.name}
+
 
 def _crop_cycle_values(values, create=False):
     if isinstance(values, str):

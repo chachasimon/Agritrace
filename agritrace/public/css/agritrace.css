@@ -1644,7 +1644,7 @@ body:has(.dashboard-page--reports) > .web-footer {
   font-weight: 700;
 }
 
-.crop-cycle-create summary {
+.portal-create summary {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
@@ -1658,29 +1658,29 @@ body:has(.dashboard-page--reports) > .web-footer {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 
-.crop-cycle-create summary::-webkit-details-marker {
+.portal-create summary::-webkit-details-marker {
   display: none;
 }
 
-.crop-cycle-create summary::before {
+.portal-create summary::before {
   content: "+";
   font-size: 1.4rem;
   line-height: 1;
 }
 
-.crop-cycle-create details[open] summary::before {
+.portal-create details[open] summary::before {
   content: "-";
 }
 
-.crop-cycle-create summary:hover,
-.crop-cycle-create summary:focus-visible {
+.portal-create summary:hover,
+.portal-create summary:focus-visible {
   background: #fff;
   outline: 3px solid #9de6b2;
   outline-offset: 3px;
 }
 
-.crop-cycle-create-panel,
-.crop-cycle-create-notice {
+.portal-create-panel,
+.portal-create-notice {
   margin-top: 1rem;
   padding: 1.4rem;
   border-radius: 16px;
@@ -1688,7 +1688,7 @@ body:has(.dashboard-page--reports) > .web-footer {
   color: var(--agrifarm-ink);
 }
 
-.crop-cycle-create-panel .farm-form {
+.portal-create-panel .farm-form {
   margin-top: 0;
 }
 

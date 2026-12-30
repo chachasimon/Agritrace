@@ -1,6 +1,7 @@
 import frappe
 from frappe.utils import getdate, nowdate
 
+from agritrace.agritrace.api import is_basic_portal_activity
 from agritrace.agritrace.farmer_portal import get_farmer_portal_context
 
 
@@ -24,7 +25,7 @@ def get_context(context):
         filters={"farmer": context.current_farmer},
         fields=[
             "name", "activity_title", "activity_type", "activity_date", "farm", "farm_plot",
-            "crop_cycle", "select_lplq", "docstatus",
+            "crop_cycle", "select_lplq", "docstatus", "note", "modified",
         ],
         order_by="activity_date desc, name asc",
         limit_page_length=0,
@@ -41,6 +42,48 @@ def get_context(context):
     )
     context.activity_farms = sorted({row.farm for row in context.activities if row.farm})
     context.assignment_farms = sorted({row.farm for row in context.assignments if row.farm})
+    for activity in context.activities:
+        activity.can_edit = (
+            activity.docstatus == 0
+            and frappe.has_permission("Agricultural Activity", "write", doc=activity.name)
+            and is_basic_portal_activity(frappe.get_doc("Agricultural Activity", activity.name))
+        )
+    context.can_create_activity = frappe.has_permission("Agricultural Activity", "create")
+    context.activity_missing_access = []
+    context.activity_missing_choices = []
+    if context.can_create_activity:
+        doctypes = ("Farm", "Farm Plot", "Crop Cycle", "Farm Activity Type")
+        context.activity_missing_access = [doctype for doctype in doctypes if not frappe.has_permission(doctype, "read")]
+        if not context.activity_missing_access:
+            farms = frappe.get_list(
+                "Farm", filters={"farmer": context.current_farmer, "status": "Active"},
+                fields=["name"], limit_page_length=0,
+            )
+            farm_names = [farm.name for farm in farms]
+            plots = frappe.get_list(
+                "Farm Plot", filters={"farm": ["in", farm_names], "status": "Active"},
+                fields=["name", "farm", "farmer"], limit_page_length=0,
+            ) if farm_names else []
+            plot_farms = {
+                plot.name: plot.farm for plot in plots
+                if not plot.farmer or plot.farmer == context.current_farmer
+            }
+            cycles = frappe.get_list(
+                "Crop Cycle",
+                filters={"farmer": context.current_farmer, "farm": ["in", farm_names], "status": ["!=", "Cancelled"]},
+                fields=["name", "farm", "plot"], order_by="name asc", limit_page_length=0,
+            ) if farm_names else []
+            context.available_activity_cycles = [cycle for cycle in cycles if plot_farms.get(cycle.plot) == cycle.farm]
+            context.available_activity_types = frappe.get_list(
+                "Farm Activity Type", filters={"is_active": 1}, fields=["name"],
+                order_by="name asc", limit_page_length=0,
+            )
+            context.activity_missing_choices = [
+                label for label, choices in (
+                    ("non-cancelled Crop Cycle with an active Farm and Plot", context.available_activity_cycles),
+                    ("active Farm Activity Type", context.available_activity_types),
+                ) if not choices
+            ]
     context.daily_approval_available = (
         "Farmer" in frappe.get_roles(context.current_user)
         and frappe.has_permission("Farm Worker", "read")

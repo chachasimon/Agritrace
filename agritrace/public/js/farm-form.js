@@ -1,8 +1,9 @@
 frappe.ready(() => {
-  document.querySelectorAll('[data-farm-form], [data-cycle-form]').forEach((form) => {
+  document.querySelectorAll('[data-farm-form], [data-cycle-form], [data-activity-form]').forEach((form) => {
     const isCycle = form.hasAttribute('data-cycle-form');
-    const label = isCycle ? 'crop cycle' : 'farm';
-    const recordName = isCycle ? form.dataset.cycleName : form.dataset.farmName;
+    const isActivity = form.hasAttribute('data-activity-form');
+    const label = isActivity ? 'activity' : isCycle ? 'crop cycle' : 'farm';
+    const recordName = isActivity ? form.dataset.activityName : isCycle ? form.dataset.cycleName : form.dataset.farmName;
     const farm = form.querySelector('[data-cycle-farm]');
     const plot = form.querySelector('[data-cycle-plot]');
     if (farm && plot) {
@@ -32,7 +33,7 @@ frappe.ready(() => {
       button.disabled = true;
       message.textContent = `Saving ${label}...`;
       frappe.call({
-        method: `agritrace.agritrace.api.${isEdit ? 'update' : 'create'}_portal_${isCycle ? 'crop_cycle' : 'farm'}`,
+        method: `agritrace.agritrace.api.${isEdit ? 'update' : 'create'}_portal_${isActivity ? 'activity' : isCycle ? 'crop_cycle' : 'farm'}`,
         type: 'POST',
         args: {
           ...(isEdit ? { name: recordName, modified: form.dataset.modified } : {}),

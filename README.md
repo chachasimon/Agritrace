@@ -55,7 +55,13 @@ Season belonging to the linked Farmer. Names, Farm, Plot, Crop and Season remain
 fixed in portal edits. Existing controller validation still applies; refresh
 before saving if another user has modified the cycle.
 Operations lists accessible Agricultural Activities and Farm Worker Assignments
-for the linked Farmer. For eligible Daily workers, completed tasks can be
+for the linked Farmer. Users with activity create or write permission can create
+and edit basic draft activities for accessible, non-cancelled Crop Cycles with
+active Farms and Plots and an active Activity Type. The Farm, Plot, Crop Cycle
+and Activity Type are fixed after creation. Submitted or cancelled documents and
+drafts with workers, inputs or linked Stock Entries are read-only in the portal;
+manage workers, inputs and submission in Desk. Activity status is distinct from
+document submission. For eligible Daily workers, completed tasks can be
 reviewed and approved by date through the existing attendance workflow.
 Assignments alone do not establish attendance or payroll payment.
 Workers lists readable Farm Worker records belonging to the linked Farmer,

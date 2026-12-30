@@ -1,0 +1,34 @@
+<form class="farm-form" data-activity-form{% if activity %} data-activity-name="{{ activity.name|e }}" data-modified="{{ activity.modified|e }}"{% endif %} hidden>
+    {% if not activity %}
+    <label>Crop cycle
+        <select name="crop_cycle" required>
+            <option value="">Select a crop cycle</option>
+            {% for cycle in available_activity_cycles %}
+            <option value="{{ cycle.name|e }}">{{ cycle.name|e }} — {{ cycle.farm|e }} / {{ cycle.plot|e }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Activity type
+        <select name="activity_type" required>
+            <option value="">Select an activity type</option>
+            {% for type in available_activity_types %}<option value="{{ type.name|e }}">{{ type.name|e }}</option>{% endfor %}
+        </select>
+    </label>
+    {% else %}
+    <p>The crop cycle, farm, plot and activity type cannot be changed here.</p>
+    {% endif %}
+    <label>Activity title <input name="activity_title" type="text" required maxlength="140" value="{{ (activity.activity_title or '' if activity else '')|e }}"></label>
+    <label>Activity date <input name="activity_date" type="date" required value="{{ (activity.activity_date or '' if activity else '')|e }}"></label>
+    <label>Activity status
+        <select name="select_lplq" required>
+            <option value="">Select a status</option>
+            {% for option in ("Planned", "In Progress", "Completed", "Cancelled") %}
+            <option value="{{ option }}" {% if (activity and activity.select_lplq == option) or (not activity and option == "Planned") %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Note <textarea name="note">{{ (activity.note or '' if activity else '')|e }}</textarea></label>
+    <button class="button secondary" type="submit">{% if activity %}Save changes{% else %}Create draft activity{% endif %}</button>
+    <p role="status" aria-live="polite"></p>
+</form>
+<noscript>Enable JavaScript to save activity details.</noscript>

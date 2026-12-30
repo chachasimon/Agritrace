@@ -113,4 +113,4 @@ jobs:
 
       - name: Run portal JavaScript tests
         working-directory: /home/runner/frappe-bench/apps/agritrace
-        run: node --test agritrace/agritrace/test_dashboard.js agritrace/agritrace/test_portal_directory.js agritrace/agritrace/test_farm_form.js
+        run: node --test agritrace/agritrace/test_dashboard.js agritrace/agritrace/test_portal_directory.js agritrace/agritrace/test_farm_form.js agritrace/agritrace/test_portal_operations.js

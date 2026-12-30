@@ -112,6 +112,19 @@ test("crop cycle search excludes edit form labels and options", () => {
     assert.equal(cycles.cards[0].hidden, false);
 });
 
+test("activity search excludes draft edit form fields", () => {
+    const activities = createDirectory("activity", "activities", [
+        { text: "Planting Planned Edit Completed", searchText: "Planting Planned", "data-filter-status": "Planned" },
+    ], ["status"]);
+    loadDirectories(activities);
+    activities.search.value = "Completed";
+    activities.search.handlers.input();
+    assert.equal(activities.cards[0].hidden, true);
+    activities.search.value = "Planting";
+    activities.search.handlers.input();
+    assert.equal(activities.cards[0].hidden, false);
+});
+
 test("workers combine search, status and payment type filters", () => {
     const workers = createDirectory("worker", "workers", [
         { text: "Amina Daily", "data-filter-status": "Active", "data-filter-payment": "Daily" },

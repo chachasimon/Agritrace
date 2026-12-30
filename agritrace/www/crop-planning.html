@@ -2,14 +2,14 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261230-cycles">
+    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261230-activities">
 {% endblock %}
 
 {% block body_include %}
     {{ super() }}
     <script src="/assets/agritrace/js/agritrace.js"></script>
     <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
-    <script src="/assets/agritrace/js/farm-form.js?v=20261230"></script>
+    <script src="/assets/agritrace/js/farm-form.js?v=20261230-activities"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -47,15 +47,15 @@
             </div>
 
             {% if can_create_cycle %}
-            <section class="farm-create crop-cycle-create">
+            <section class="farm-create portal-create">
                 {% if cycle_missing_access %}
-                <p class="crop-cycle-create-notice">Crop cycle creation requires read access to: {{ cycle_missing_access|join(", ")|e }}. Contact your administrator.</p>
+                <p class="portal-create-notice">Crop cycle creation requires read access to: {{ cycle_missing_access|join(", ")|e }}. Contact your administrator.</p>
                 {% elif cycle_missing_choices %}
-                <p class="crop-cycle-create-notice">Crop cycle creation requires an accessible {{ cycle_missing_choices|join(", ")|e }}. Contact your administrator if these records are missing.</p>
+                <p class="portal-create-notice">Crop cycle creation requires an accessible {{ cycle_missing_choices|join(", ")|e }}. Contact your administrator if these records are missing.</p>
                 {% else %}
                 <details>
                     <summary>Create crop cycle</summary>
-                    <div class="crop-cycle-create-panel">
+                    <div class="portal-create-panel">
                     {% set cycle = none %}
                     {% include "templates/includes/crop_cycle_form.html" %}
                     </div>

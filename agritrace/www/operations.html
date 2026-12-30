@@ -2,7 +2,7 @@
 
 {% block head_include %}
     {{ super() }}
-    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261228-portal">
+    <link rel="stylesheet" href="/assets/agritrace/css/agritrace.css?v=20261230-activities">
 {% endblock %}
 
 {% block body_include %}
@@ -10,6 +10,7 @@
     <script src="/assets/agritrace/js/agritrace.js"></script>
     <script src="/assets/agritrace/js/directory-filters.js?v=20261228-portal"></script>
     <script src="/assets/agritrace/js/operations.js?v=20261223"></script>
+    <script src="/assets/agritrace/js/farm-form.js?v=20261230-activities"></script>
 {% endblock %}
 
 {% block page_content %}
@@ -46,6 +47,25 @@
                 <a class="button ghost" href="/farmer-dashboard">Back to dashboard</a>
             </div>
 
+            {% if can_create_activity %}
+            <section class="farm-create portal-create">
+                {% if activity_missing_access %}
+                <p class="portal-create-notice">Creating an activity requires read access to: {{ activity_missing_access|join(", ")|e }}. Contact your administrator.</p>
+                {% elif activity_missing_choices %}
+                <p class="portal-create-notice">Creating an activity requires an accessible {{ activity_missing_choices|join(", ")|e }}. Contact your administrator if these records are missing.</p>
+                {% else %}
+                <details>
+                    <summary>Create field activity</summary>
+                    <div class="portal-create-panel">
+                        <p>Create a basic draft. Manage workers, inputs and submission in Desk.</p>
+                        {% set activity = none %}
+                        {% include "templates/includes/activity_form.html" %}
+                    </div>
+                </details>
+                {% endif %}
+            </section>
+            {% endif %}
+
             <section class="farm-directory" aria-labelledby="activity-directory-title"{% if activities %} data-directory data-directory-singular="activity" data-directory-plural="activities"{% endif %}>
                 <div class="farm-directory-heading">
                     <div>
@@ -78,10 +98,12 @@
                     </div>
                     {% endif %}
                 </div>
+                <p class="operations-note">Only basic drafts without workers, inputs or linked stock entries can be edited here. Manage other activities in Desk.</p>
                 {% if activities %}
                 <div class="farm-grid">
                     {% for activity in activities %}
                     <article class="card farm-card" data-directory-card data-filter-farm="{{ (activity.farm or '')|e }}" data-filter-status="{{ (activity.select_lplq or '')|e }}">
+                        <div data-directory-search-content>
                         <div class="farm-card-heading">
                             <span class="farm-card-icon" aria-hidden="true">🚜</span>
                             <span class="farm-status">{{ (activity.select_lplq or "Status not recorded")|e }}</span>
@@ -99,6 +121,13 @@
                                 <div><dt>Crop cycle</dt><dd>{{ (activity.crop_cycle or "Not recorded")|e }}</dd></div>
                             </dl>
                         </details>
+                        </div>
+                        {% if activity.can_edit %}
+                        <details class="farm-details">
+                            <summary>Edit draft activity</summary>
+                            {% include "templates/includes/activity_form.html" %}
+                        </details>
+                        {% endif %}
                     </article>
                     {% endfor %}
                 </div>

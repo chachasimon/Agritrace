@@ -10,11 +10,15 @@ from frappe.website.page_renderers.template_page import TemplatePage
 from jinja2 import DictLoader, Environment
 
 from agritrace.agritrace.api import (
+    _activity_values,
     _crop_cycle_values,
     _farm_values,
+    create_portal_activity,
     create_portal_crop_cycle,
     create_portal_farm,
     get_farmer_dashboard_summary,
+    is_basic_portal_activity,
+    update_portal_activity,
     update_portal_crop_cycle,
     update_portal_farm,
 )
@@ -339,7 +343,9 @@ class TestFarmerPortalSecurity(UnitTestCase):
             operations_page, "get_farmer_portal_context", return_value=portal_context
         ) as access, patch.object(
             frappe, "get_list", side_effect=[activities, assignments]
-        ) as get_list, patch.object(frappe, "get_roles", return_value=[]):
+        ) as get_list, patch.object(frappe, "get_roles", return_value=[]), patch.object(
+            frappe, "has_permission", return_value=False
+        ):
             operations_page.get_context(context)
 
         access.assert_called_once_with("/operations", "Operations")
@@ -358,6 +364,159 @@ class TestFarmerPortalSecurity(UnitTestCase):
             with self.assertRaises(frappe.PermissionError):
                 operations_page.get_context(frappe._dict())
         get_list.assert_not_called()
+
+    def test_activity_values_validate_input_and_lock_links(self):
+        values = {
+            "activity_title": "Planting", "activity_date": "2026-03-01",
+            "select_lplq": "Planned", "note": "",
+        }
+        self.assertEqual(_activity_values(values), values)
+        for invalid in (
+            {"activity_date": "invalid"}, {"select_lplq": "Unknown"}, {"activity_title": ""},
+            {"farm": "Other Farm"}, {"crop_cycle": "Other Cycle"}, {"activity_type": "Other Type"},
+            {"activity_worker": "[]"}, {"docstatus": "1"},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(frappe.ValidationError):
+                _activity_values({**values, **invalid})
+
+    def test_activity_endpoints_are_post_only_and_enforce_document_permissions(self):
+        self.assertEqual(set(frappe.allowed_http_methods_for_whitelisted_func[create_portal_activity]), {"POST"})
+        self.assertEqual(set(frappe.allowed_http_methods_for_whitelisted_func[update_portal_activity]), {"POST"})
+        values = {
+            "crop_cycle": "Cycle", "activity_type": "Type", "activity_title": "Planting",
+            "activity_date": "2026-03-01", "select_lplq": "Planned", "note": "",
+        }
+        cycle = Mock(farmer="FARM-001", farm="Farm", plot="Plot")
+        farm = Mock(farmer="FARM-001")
+        plot = Mock(farmer="FARM-001", farm="Farm")
+        activity_type = Mock()
+        activity_type.check_permission.side_effect = frappe.PermissionError
+        with patch("agritrace.agritrace.api._resolve_farmer_for_portal", return_value="FARM-001"), patch.object(
+            frappe, "has_permission", return_value=True
+        ), patch.object(frappe, "get_doc", side_effect=[cycle, farm, plot, activity_type]), patch.object(
+            frappe, "new_doc"
+        ) as new_doc:
+            with self.assertRaises(frappe.PermissionError):
+                create_portal_activity(values)
+        activity_type.check_permission.assert_called_once_with("read")
+        new_doc.assert_not_called()
+
+        doc = Mock(farmer="FARM-001", modified="2026-01-01 10:00:00")
+        doc.check_permission.side_effect = frappe.PermissionError
+        with patch("agritrace.agritrace.api._resolve_farmer_for_portal", return_value="FARM-001"), patch.object(
+            frappe, "get_doc", return_value=doc
+        ) as get_doc:
+            with self.assertRaises(frappe.PermissionError):
+                update_portal_activity("ACT-1", doc.modified, {})
+        get_doc.assert_called_once_with("Agricultural Activity", "ACT-1", for_update=True)
+        doc.check_permission.assert_called_once_with("write")
+        doc.save.assert_not_called()
+
+        doc.check_permission.side_effect = None
+        with patch("agritrace.agritrace.api._resolve_farmer_for_portal", return_value="FARM-001"), patch.object(
+            frappe, "get_doc", return_value=doc
+        ), patch("agritrace.agritrace.api.is_basic_portal_activity", return_value=False):
+            with self.assertRaises(frappe.ValidationError):
+                update_portal_activity("ACT-1", doc.modified, {})
+        doc.save.assert_not_called()
+
+    def test_basic_activity_guard_rejects_children_submitted_and_stock_entries(self):
+        doc = frappe._dict(
+            name="ACT-1", docstatus=0, activity_worker=[], activity_input=[], custom_stock_entry=None,
+        )
+        with patch.object(frappe.db, "exists", return_value=False) as exists:
+            self.assertTrue(is_basic_portal_activity(doc))
+            exists.assert_called_once_with("Stock Entry", {"custom_agricultural_activity": "ACT-1"})
+            for changes in ({"docstatus": 1}, {"docstatus": 2}, {"activity_worker": [{}]},
+                            {"activity_input": [{}]}, {"custom_stock_entry": "STE-1"}):
+                with self.subTest(changes=changes):
+                    self.assertFalse(is_basic_portal_activity(frappe._dict({**doc, **changes})))
+        with patch.object(frappe.db, "exists", return_value="STE-1"):
+            self.assertFalse(is_basic_portal_activity(doc))
+
+    def test_operations_create_choices_and_edit_permissions(self):
+        portal = {
+            "current_user": "farmer@example.com", "current_farmer": "FARM-001",
+            "farmer_name": "Farmer One", "page_title": "Operations",
+        }
+        activity = frappe._dict(name="A1", farm="Farm A", docstatus=0)
+        doc = frappe._dict(name="A1", docstatus=0, activity_input=[], activity_worker=[])
+        def lists(doctype, **kwargs):
+            return {
+                "Agricultural Activity": [activity],
+                "Farm Worker Assignment": [],
+                "Farm": [frappe._dict(name="Farm A")],
+                "Farm Plot": [frappe._dict(name="Plot A", farm="Farm A", farmer="FARM-001")],
+                "Crop Cycle": [
+                    frappe._dict(name="Cycle A", farm="Farm A", plot="Plot A"),
+                    frappe._dict(name="Cycle B", farm="Farm A", plot="Other"),
+                ],
+                "Farm Activity Type": [frappe._dict(name="Planting")],
+            }[doctype]
+        with patch.object(operations_page, "get_farmer_portal_context", return_value=portal), patch.object(
+            frappe, "get_list", side_effect=lists
+        ) as get_list, patch.object(frappe, "has_permission", return_value=True), patch.object(
+            frappe, "get_roles", return_value=[]
+        ), patch.object(frappe, "get_doc", return_value=doc), patch.object(frappe.db, "exists", return_value=False):
+            context = frappe._dict()
+            operations_page.get_context(context)
+        self.assertTrue(activity.can_edit)
+        self.assertEqual([cycle.name for cycle in context.available_activity_cycles], ["Cycle A"])
+        self.assertEqual(context.activity_missing_choices, [])
+        calls = {call.args[0]: call.kwargs for call in get_list.call_args_list}
+        self.assertEqual(calls["Crop Cycle"]["filters"]["farmer"], "FARM-001")
+        self.assertEqual(calls["Farm Activity Type"]["filters"], {"is_active": 1})
+
+        with patch.object(operations_page, "get_farmer_portal_context", return_value=portal), patch.object(
+            frappe, "get_list", return_value=[]
+        ), patch.object(frappe, "get_roles", return_value=[]), patch.object(
+            frappe, "has_permission", side_effect=lambda doctype, ptype, **kwargs: doctype != "Crop Cycle"
+        ):
+            context = frappe._dict()
+            operations_page.get_context(context)
+        self.assertEqual(context.activity_missing_access, ["Crop Cycle"])
+
+    def test_activity_form_hides_fixed_links_and_escapes_values(self):
+        root = Path(__file__).parents[1]
+        env = Environment(loader=DictLoader({
+            "operations.html": (root / "www/operations.html").read_text(),
+            "templates/includes/activity_form.html": (root / "templates/includes/activity_form.html").read_text(),
+            "templates/web.html": "{% block head_include %}{% endblock %}{% block body_include %}{% endblock %}{% block page_content %}{% endblock %}",
+            "templates/includes/site_header.html": "",
+            "templates/includes/site_footer.html": "",
+        }))
+        activity = frappe._dict(
+            name="ACT-1", activity_title="<Title>", note="<Note>", docstatus=0,
+            modified="2026-01-01 10:00:00", can_edit=True,
+        )
+        html = env.get_template("operations.html").render(
+            activities=[activity], assignments=[], reviewable_work={}, activity_farms=[],
+        )
+        self.assertIn("&lt;Title&gt;", html)
+        self.assertIn("&lt;Note&gt;", html)
+        self.assertIn('data-activity-name="ACT-1"', html)
+        self.assertNotIn('name="crop_cycle"', html)
+        self.assertNotIn('name="activity_type"', html)
+        activity.can_edit = False
+        html = env.get_template("operations.html").render(
+            activities=[activity], assignments=[], reviewable_work={}, activity_farms=[],
+        )
+        self.assertNotIn("data-activity-form", html)
+        html = env.get_template("operations.html").render(
+            activities=[], assignments=[], reviewable_work={}, can_create_activity=True,
+            activity_missing_access=[], activity_missing_choices=[],
+            available_activity_cycles=[frappe._dict(name='Cycle "A"', farm="Farm", plot="Plot")],
+            available_activity_types=[frappe._dict(name="<Planting>")],
+        )
+        self.assertIn('value="Cycle &#34;A&#34;"', html)
+        self.assertIn("&lt;Planting&gt;", html)
+        self.assertIn("Create draft activity", html)
+        html = env.get_template("operations.html").render(
+            activities=[], assignments=[], reviewable_work={}, can_create_activity=True,
+            activity_missing_access=[], activity_missing_choices=["active Farm Activity Type"],
+        )
+        self.assertIn("active Farm Activity Type", html)
+        self.assertNotIn("data-activity-form", html)
 
     def test_workers_lists_farmer_scoped_records_including_unassigned(self):
         portal = {
@@ -438,7 +597,7 @@ class TestFarmerPortalSecurity(UnitTestCase):
             frappe.local, "form_dict", frappe._dict(worker="Worker & Co")
         ), patch.object(frappe, "get_list", side_effect=[[], []]) as get_list, patch.object(
             frappe, "get_roles", return_value=[]
-        ):
+        ), patch.object(frappe, "has_permission", return_value=False):
             context = frappe._dict()
             operations_page.get_context(context)
         self.assertEqual(context.assignment_worker_filter, "Worker & Co")
@@ -1094,6 +1253,129 @@ class TestCropCyclePortalIntegration(IntegrationTestCase):
             with patch.object(frappe, "has_permission", return_value=False):
                 with self.assertRaises(frappe.PermissionError):
                     create_portal_crop_cycle({**values, "crop_cycle_name": f"Denied {suffix}"})
+        finally:
+            frappe.set_user("Administrator")
+            for doctype in doctypes:
+                frappe.clear_cache(doctype=doctype)
+
+
+class TestActivityPortalIntegration(IntegrationTestCase):
+    def test_basic_draft_create_edit_and_access(self):
+        from frappe.permissions import add_permission
+
+        suffix = frappe.generate_hash(length=8)
+        role = f"Activity Portal Test {suffix}"
+        doctypes = ("Farm", "Farm Plot", "Crop Cycle", "Farm Activity Type", "Agricultural Activity")
+        frappe.get_doc({"doctype": "Role", "role_name": role}).insert(ignore_permissions=True)
+        for doctype in doctypes:
+            permission = add_permission(doctype, role, ptype="read")
+            if doctype == "Agricultural Activity":
+                frappe.db.set_value("Custom DocPerm", permission, {"create": 1, "write": 1})
+            frappe.clear_cache(doctype=doctype)
+
+        def make_farmer(index):
+            frappe.set_user("Administrator")
+            user = frappe.get_doc({
+                "doctype": "User", "email": f"activity-portal-{suffix}-{index}@example.com",
+                "first_name": f"Activity Portal {index}", "send_welcome_email": 0,
+                "roles": [{"role": "Farmer"}, {"role": role}],
+            }).insert(ignore_permissions=True).name
+            frappe.set_user(user)
+            farmer = frappe.get_doc({
+                "doctype": "Farmer", "farmer_name": f"Activity Farmer {suffix} {index}",
+                "user_account": user, "phone_number": "0000000000",
+                "registration_date": "2026-01-01", "status": "Active",
+            }).insert(ignore_permissions=True).name
+            frappe.set_user("Administrator")
+            farm = frappe.get_doc({
+                "doctype": "Farm", "farm_name": f"Activity Farm {suffix} {index}",
+                "farm_code": f"AF-{suffix}-{index}", "farmer": farmer, "location": "Test",
+                "total_size": 5, "area_unit": "Acre", "registration_date": "2026-01-01", "status": "Active",
+            }).insert(ignore_permissions=True)
+            plot = frappe.get_doc({
+                "doctype": "Farm Plot", "plot_name": f"Activity Plot {suffix} {index}",
+                "plot_code": f"AP-{suffix}-{index}", "farm": farm.name, "farmer": farmer,
+                "plot_size": 1, "area_unit": "Acre", "status": "Active",
+            }).insert(ignore_permissions=True)
+            season = frappe.get_doc({
+                "doctype": "Agricultural Season", "season_name": f"Activity Season {suffix} {index}",
+                "farmer": farmer, "start_date": "2026-01-01", "end_date": "2026-12-31", "status": "Planned",
+            }).insert(ignore_permissions=True)
+            return user, farmer, farm, plot, season
+
+        try:
+            user, farmer, farm, plot, season = make_farmer(1)
+            other_user, other_farmer, other_farm, other_plot, other_season = make_farmer(2)
+            crop = frappe.get_doc({
+                "doctype": "Crop", "crop_name": f"Activity Crop {suffix}", "default_unit": "Nos",
+                "crop_category": "Other", "is_active": 1,
+            }).insert(ignore_permissions=True)
+            def make_cycle(index, cycle_farmer, cycle_farm, cycle_plot, cycle_season):
+                return frappe.get_doc({
+                    "doctype": "Crop Cycle", "crop_cycle_name": f"Activity Cycle {suffix} {index}",
+                    "farmer": cycle_farmer, "farm": cycle_farm.name, "plot": cycle_plot.name,
+                    "crop": crop.name, "agricultural_season": cycle_season.name,
+                    "planting_date": "2026-02-01", "status": "Planned",
+                }).insert(ignore_permissions=True)
+            cycle = make_cycle(1, farmer, farm, plot, season)
+            other_cycle = make_cycle(2, other_farmer, other_farm, other_plot, other_season)
+            activity_type = frappe.get_doc({
+                "doctype": "Farm Activity Type", "activity_type_name": f"Activity Type {suffix}",
+                "is_active": 1, "wage_per_acre": 1,
+            }).insert(ignore_permissions=True)
+            values = {
+                "crop_cycle": cycle.name, "activity_type": activity_type.name,
+                "activity_title": "Preparing field", "activity_date": "2026-02-05",
+                "select_lplq": "Planned", "note": "Initial",
+            }
+            frappe.set_user(user)
+            context = frappe._dict()
+            operations_page.get_context(context)
+            self.assertIn(cycle.name, [item.name for item in context.available_activity_cycles])
+            self.assertNotIn(other_cycle.name, [item.name for item in context.available_activity_cycles])
+            with self.assertRaises(frappe.PermissionError):
+                create_portal_activity({**values, "crop_cycle": other_cycle.name})
+            with self.assertRaises(frappe.ValidationError):
+                create_portal_activity({**values, "farmer": other_farmer})
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Crop Cycle", cycle.name, "status", "Cancelled")
+            frappe.set_user(user)
+            with self.assertRaises(frappe.ValidationError):
+                create_portal_activity(values)
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Crop Cycle", cycle.name, "status", "Planned")
+            frappe.db.set_value("Farm Activity Type", activity_type.name, "is_active", 0)
+            frappe.set_user(user)
+            with self.assertRaises(frappe.ValidationError):
+                create_portal_activity(values)
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Farm Activity Type", activity_type.name, "is_active", 1)
+            frappe.set_user(user)
+            result = create_portal_activity(values)
+            doc = frappe.get_doc("Agricultural Activity", result["name"])
+            self.assertEqual((doc.farmer, doc.farm, doc.farm_plot, doc.docstatus), (farmer, farm.name, plot.name, 0))
+            edits = {key: value for key, value in values.items() if key not in {"crop_cycle", "activity_type"}}
+            edits["note"] = "Updated"
+            original_modified = str(doc.modified)
+            update_portal_activity(doc.name, original_modified, edits)
+            self.assertEqual(frappe.db.get_value("Agricultural Activity", doc.name, "note"), "Updated")
+            with self.assertRaises(frappe.ValidationError):
+                update_portal_activity(doc.name, original_modified, edits)
+            current_modified = str(frappe.get_doc("Agricultural Activity", doc.name).modified)
+            with self.assertRaises(frappe.ValidationError):
+                update_portal_activity(doc.name, current_modified, {**edits, "farm": farm.name})
+            frappe.set_user(other_user)
+            with self.assertRaises(frappe.PermissionError):
+                update_portal_activity(doc.name, current_modified, edits)
+            frappe.set_user(user)
+            with patch.object(frappe, "has_permission", return_value=False):
+                with self.assertRaises(frappe.PermissionError):
+                    create_portal_activity(values)
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Agricultural Activity", doc.name, "docstatus", 1, update_modified=False)
+            frappe.set_user(user)
+            with self.assertRaises(frappe.ValidationError):
+                update_portal_activity(doc.name, current_modified, edits)
         finally:
             frappe.set_user("Administrator")
             for doctype in doctypes:
